@@ -22,8 +22,10 @@ PRO_BASE = "https://pro-api.coingecko.com/api/v3"
 PUBLIC_GT_BASE = "https://api.geckoterminal.com/api/v2"  # keyless dev fallback (onchain only)
 
 NETWORK = "solana"
-# Analyst plan: 500 RPM. Stay under it with headroom (4xx/5xx also count).
-DEFAULT_RPM = int(os.environ.get("GRAVEYARD_RPM", "450"))
+# Analyst plan allows 500 RPM, but the key may be shared with a second project: hard cap 200 RPM here
+# (4xx/5xx also count). GRAVEYARD_RPM can lower it, never raise it above the cap.
+RPM_CAP = 200
+DEFAULT_RPM = min(RPM_CAP, int(os.environ.get("GRAVEYARD_RPM", "190")))
 KEYLESS_RPM = 25
 
 if load_dotenv is not None:

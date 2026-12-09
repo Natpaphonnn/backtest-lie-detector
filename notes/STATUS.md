@@ -98,3 +98,7 @@ None yet. No real cohort data has been pulled and no backtest has been run.
 ### API calls used so far (9 Dec ~06:35 UTC)
 ~21.5k of the 250k Trading budget: ~2.8k before session 3, 17,788 in the staged pull (calibration v2.2
 included), 168 diagnostic and 714 v2.3 calibration (both ≤ 10 RPM, counted toward the 120k build cap).
+- 9 Dec 08:23 UTC: the pull crashed in stage 3 (network/DNS outage; `pools/multi` retries exhausted). Stages 1–2
+  were complete. Resumed 08:39 UTC with the committed v2.3 code (b7c4861): per §13.5 the incomplete stage-3 rows
+  were discarded (25,525 window rows) and stage 3 is redone from the cache; the resumed process recounts N with
+  the v2.3 k itself. A watcher resumes it again after a crash (max 5 times, only once the API answers).

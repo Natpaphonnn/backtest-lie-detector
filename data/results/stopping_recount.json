@@ -1,0 +1,18 @@
+{
+  "stages": [
+    {
+      "stage": 1,
+      "windows_cum": 200,
+      "N_logged": 42,
+      "k_logged": "v2.2",
+      "N_current_k": 42,
+      "k_current": "v2.3",
+      "stop_now": false
+    }
+  ],
+  "target": 100,
+  "calls_for_recount": 0,
+  "build_calls_incl_external": 18670,
+  "pull_stopped": null,
+  "rule": "prereg \u00a713.5"
+}

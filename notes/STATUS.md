@@ -70,3 +70,30 @@ None yet. No real cohort data has been pulled and no backtest has been run.
 - **No full pull and no backtest until Nat's go.** FABLE R3 is reviewing (a) sample size: survivors look like
   ~1–2 % of young pools, so ≥ 30 survivors may need several thousand eligible pools, and (b) size bias of
   trade-minute sampling (busier pools are more likely to be sampled).
+
+
+## Session 3 — 9 Dec 2026 (prereg v2.2 + v2.3, staged pull running; no backtest)
+
+### Done
+- `prereg-v2.2` (fc22416, FABLE R3) and its code (9aad7bd): pre-T_d discovery, staged stopping rule, finer k
+  buckets with the thin-bucket merge, IPW and tercile secondaries, run gate. README, deploy, screenshot and demo
+  drafts (0855db1).
+- **k diagnostic → `prereg-v2.3` (78b1a82), code b7c4861.** Before any backtest, the v2.2 k for 6–24 h
+  (6.4e-05) turned out to come from drained pools and from sampling each bucket only at its youngest edge. There
+  was no code error. v2.3 uses live pools only, spread across each bucket, keeps v2.2 as the sensitivity
+  `k_v2_2`, and the run gate now needs prereg-v2.3. Details and the before/after table: notes/K_DIAGNOSTIC.md.
+- Staged pull started 9 Dec ~04:10 UTC (PID 76023, ≤ 190 RPM). No returns computed or viewed.
+
+### Stage table (counts only)
+| Stage | Windows (cum.) | Truncated windows | Resolved pools | Candidates | Eligible (cum.) | N v2.2 k | N v2.3 k | Build calls (cum.) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 200 | 200 | 13,790 | 6,620 | 6,393 (pumpswap 3,952, raydium 2,253, meteora 182, orca 6) | 42 | 42 | 13,860 |
+
+- Every stage-1 window hit the 600-trade read limit (2 × 300 per window), so inclusion within a window is
+  approximate everywhere, not only in rare cases. This is pre-registered as reported-not-fixed; flagged for R4.
+- N is limited by survivors (42 provisional survivors, all executable under either k). The pull continued into
+  stage 2. Under §13.5 the first recount that counts is at the end of stage 2.
+
+### API calls used so far (9 Dec ~06:35 UTC)
+~21.5k of the 250k Trading budget: ~2.8k before session 3, 17,788 in the staged pull (calibration v2.2
+included), 168 diagnostic and 714 v2.3 calibration (both ≤ 10 RPM, counted toward the 120k build cap).

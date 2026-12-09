@@ -1,0 +1,721 @@
+{
+  "git_commit": "7972fd9f9258890669a4dddcf39c12575629d04c",
+  "prereg_v1": "f0401c627445c75db369c6b08a0ab88bc22afe1e",
+  "prereg_v2": "4ffdc841230f34f9039d2a52c80d62f0bc4f7b2d",
+  "prereg_v2_1": "44b9b96050e9b030ec7a1638fc707f4dee24c000",
+  "prereg_v2_2": "fc224160be74925dc98cab21110220f4e44ec239",
+  "prereg_v2_3": "78b1a8259d78d3c0e9a6241d5c86d942eb1d8f7b",
+  "prereg_newest": "prereg-v2.3",
+  "k_by_age": {
+    "version": "v2.3",
+    "buckets": {
+      "0-6h": {
+        "n": 199,
+        "n_own": 199,
+        "merged_with": [],
+        "q25": 0.02846379433208985,
+        "q50": 0.17992179135220232,
+        "q75": 1.8095474471462434,
+        "by_dex": {
+          "meteora": 7,
+          "meteora-damm-v2": 20,
+          "meteora-dlmm-pro": 2,
+          "orca": 12,
+          "pumpswap": 132,
+          "raydium": 4,
+          "raydium-clmm": 22
+        },
+        "coverage": {
+          "subranges": [
+            {
+              "lo_h": 0.0,
+              "hi_h": 0.5,
+              "pools": 17,
+              "pages": 2
+            },
+            {
+              "lo_h": 0.5,
+              "hi_h": 1.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 1.0,
+              "hi_h": 1.5,
+              "pools": 17,
+              "pages": 6
+            },
+            {
+              "lo_h": 1.5,
+              "hi_h": 2.0,
+              "pools": 17,
+              "pages": 5
+            },
+            {
+              "lo_h": 2.0,
+              "hi_h": 2.5,
+              "pools": 14,
+              "pages": 6
+            },
+            {
+              "lo_h": 2.5,
+              "hi_h": 3.0,
+              "pools": 17,
+              "pages": 5
+            },
+            {
+              "lo_h": 3.0,
+              "hi_h": 3.5,
+              "pools": 17,
+              "pages": 5
+            },
+            {
+              "lo_h": 3.5,
+              "hi_h": 4.0,
+              "pools": 17,
+              "pages": 6
+            },
+            {
+              "lo_h": 4.0,
+              "hi_h": 4.5,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 4.5,
+              "hi_h": 5.0,
+              "pools": 17,
+              "pages": 6
+            },
+            {
+              "lo_h": 5.0,
+              "hi_h": 5.5,
+              "pools": 17,
+              "pages": 6
+            },
+            {
+              "lo_h": 5.5,
+              "hi_h": 6.0,
+              "pools": 15,
+              "pages": 8
+            }
+          ],
+          "short_subranges": 2,
+          "sampled_age_h": [
+            0.0,
+            6.0
+          ]
+        }
+      },
+      "6-24h": {
+        "n": 161,
+        "n_own": 161,
+        "merged_with": [],
+        "q25": 0.016813135545468316,
+        "q50": 0.045807851092083095,
+        "q75": 0.33735098004569275,
+        "by_dex": {
+          "meteora": 6,
+          "meteora-damm-v2": 7,
+          "meteora-dlmm-pro": 4,
+          "orca": 7,
+          "pumpswap": 119,
+          "raydium": 6,
+          "raydium-clmm": 12
+        },
+        "coverage": {
+          "subranges": [
+            {
+              "lo_h": 6.0,
+              "hi_h": 7.5,
+              "pools": 17,
+              "pages": 9
+            },
+            {
+              "lo_h": 7.5,
+              "hi_h": 9.0,
+              "pools": 17,
+              "pages": 11
+            },
+            {
+              "lo_h": 9.0,
+              "hi_h": 10.5,
+              "pools": 17,
+              "pages": 13
+            },
+            {
+              "lo_h": 10.5,
+              "hi_h": 12.0,
+              "pools": 17,
+              "pages": 14
+            },
+            {
+              "lo_h": 12.0,
+              "hi_h": 13.5,
+              "pools": 17,
+              "pages": 10
+            },
+            {
+              "lo_h": 13.5,
+              "hi_h": 15.0,
+              "pools": 14,
+              "pages": 15
+            },
+            {
+              "lo_h": 15.0,
+              "hi_h": 16.5,
+              "pools": 9,
+              "pages": 15
+            },
+            {
+              "lo_h": 16.5,
+              "hi_h": 18.0,
+              "pools": 17,
+              "pages": 14
+            },
+            {
+              "lo_h": 18.0,
+              "hi_h": 19.5,
+              "pools": 14,
+              "pages": 15
+            },
+            {
+              "lo_h": 19.5,
+              "hi_h": 21.0,
+              "pools": 7,
+              "pages": 15
+            },
+            {
+              "lo_h": 21.0,
+              "hi_h": 22.5,
+              "pools": 7,
+              "pages": 15
+            },
+            {
+              "lo_h": 22.5,
+              "hi_h": 24.0,
+              "pools": 8,
+              "pages": 15
+            }
+          ],
+          "short_subranges": 6,
+          "sampled_age_h": [
+            6.0,
+            24.0
+          ]
+        }
+      },
+      "24-48h": {
+        "n": 139,
+        "n_own": 139,
+        "merged_with": [],
+        "q25": 0.2076607912705426,
+        "q50": 2.213262135078948,
+        "q75": 51.27583474479016,
+        "by_dex": {
+          "meteora": 6,
+          "meteora-damm-v2": 8,
+          "meteora-dlmm-pro": 5,
+          "orca": 2,
+          "pumpswap": 101,
+          "raydium": 4,
+          "raydium-clmm": 13
+        },
+        "coverage": {
+          "subranges": [
+            {
+              "lo_h": 24.0,
+              "hi_h": 26.0,
+              "pools": 14,
+              "pages": 15
+            },
+            {
+              "lo_h": 26.0,
+              "hi_h": 28.0,
+              "pools": 17,
+              "pages": 12
+            },
+            {
+              "lo_h": 28.0,
+              "hi_h": 30.0,
+              "pools": 17,
+              "pages": 13
+            },
+            {
+              "lo_h": 30.0,
+              "hi_h": 32.0,
+              "pools": 14,
+              "pages": 15
+            },
+            {
+              "lo_h": 32.0,
+              "hi_h": 34.0,
+              "pools": 17,
+              "pages": 15
+            },
+            {
+              "lo_h": 34.0,
+              "hi_h": 36.0,
+              "pools": 14,
+              "pages": 15
+            },
+            {
+              "lo_h": 36.0,
+              "hi_h": 38.0,
+              "pools": 13,
+              "pages": 15
+            },
+            {
+              "lo_h": 38.0,
+              "hi_h": 40.0,
+              "pools": 9,
+              "pages": 15
+            },
+            {
+              "lo_h": 40.0,
+              "hi_h": 42.0,
+              "pools": 5,
+              "pages": 15
+            },
+            {
+              "lo_h": 42.0,
+              "hi_h": 44.0,
+              "pools": 8,
+              "pages": 15
+            },
+            {
+              "lo_h": 44.0,
+              "hi_h": 46.0,
+              "pools": 6,
+              "pages": 15
+            },
+            {
+              "lo_h": 46.0,
+              "hi_h": 48.0,
+              "pools": 5,
+              "pages": 15
+            }
+          ],
+          "short_subranges": 9,
+          "sampled_age_h": [
+            24.0,
+            48.0
+          ]
+        }
+      },
+      "2-7d": {
+        "n": 98,
+        "n_own": 98,
+        "merged_with": [],
+        "q25": 1.4460784011274967,
+        "q50": 11.41968588537469,
+        "q75": 233.21707375593542,
+        "by_dex": {
+          "meteora": 1,
+          "meteora-damm-v2": 3,
+          "meteora-dlmm-pro": 9,
+          "pumpswap": 69,
+          "raydium": 3,
+          "raydium-clmm": 13
+        },
+        "coverage": {
+          "subranges": [
+            {
+              "lo_h": 48.0,
+              "hi_h": 58.0,
+              "pools": 15,
+              "pages": 15
+            },
+            {
+              "lo_h": 58.0,
+              "hi_h": 68.0,
+              "pools": 10,
+              "pages": 15
+            },
+            {
+              "lo_h": 68.0,
+              "hi_h": 78.0,
+              "pools": 3,
+              "pages": 15
+            },
+            {
+              "lo_h": 78.0,
+              "hi_h": 88.0,
+              "pools": 14,
+              "pages": 15
+            },
+            {
+              "lo_h": 88.0,
+              "hi_h": 98.0,
+              "pools": 8,
+              "pages": 15
+            },
+            {
+              "lo_h": 98.0,
+              "hi_h": 108.0,
+              "pools": 7,
+              "pages": 15
+            },
+            {
+              "lo_h": 108.0,
+              "hi_h": 118.0,
+              "pools": 17,
+              "pages": 13
+            },
+            {
+              "lo_h": 118.0,
+              "hi_h": 128.0,
+              "pools": 4,
+              "pages": 15
+            },
+            {
+              "lo_h": 128.0,
+              "hi_h": 138.0,
+              "pools": 2,
+              "pages": 15
+            },
+            {
+              "lo_h": 138.0,
+              "hi_h": 148.0,
+              "pools": 4,
+              "pages": 15
+            },
+            {
+              "lo_h": 148.0,
+              "hi_h": 158.0,
+              "pools": 7,
+              "pages": 15
+            },
+            {
+              "lo_h": 158.0,
+              "hi_h": 168.0,
+              "pools": 7,
+              "pages": 15
+            }
+          ],
+          "short_subranges": 11,
+          "sampled_age_h": [
+            48.0,
+            168.0
+          ]
+        }
+      },
+      "7-30d": {
+        "n": 192,
+        "n_own": 192,
+        "merged_with": [],
+        "q25": 3.509816561571212,
+        "q50": 21.130404084386292,
+        "q75": 128.61367975804694,
+        "by_dex": {
+          "meteora": 11,
+          "meteora-damm-v2": 12,
+          "orca": 2,
+          "pumpswap": 122,
+          "raydium": 8,
+          "raydium-clmm": 37
+        },
+        "coverage": {
+          "subranges": [
+            {
+              "lo_h": 168.0,
+              "hi_h": 214.0,
+              "pools": 5,
+              "pages": 15
+            },
+            {
+              "lo_h": 214.0,
+              "hi_h": 260.0,
+              "pools": 17,
+              "pages": 7
+            },
+            {
+              "lo_h": 260.0,
+              "hi_h": 306.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 306.0,
+              "hi_h": 352.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 352.0,
+              "hi_h": 398.0,
+              "pools": 17,
+              "pages": 3
+            },
+            {
+              "lo_h": 398.0,
+              "hi_h": 444.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 444.0,
+              "hi_h": 490.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 490.0,
+              "hi_h": 536.0,
+              "pools": 17,
+              "pages": 7
+            },
+            {
+              "lo_h": 536.0,
+              "hi_h": 582.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 582.0,
+              "hi_h": 628.0,
+              "pools": 17,
+              "pages": 6
+            },
+            {
+              "lo_h": 628.0,
+              "hi_h": 674.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 674.0,
+              "hi_h": 720.0,
+              "pools": 17,
+              "pages": 4
+            }
+          ],
+          "short_subranges": 1,
+          "sampled_age_h": [
+            168.0,
+            720.0
+          ]
+        }
+      },
+      "30d+": {
+        "n": 174,
+        "n_own": 174,
+        "merged_with": [],
+        "q25": 5.385115214753097,
+        "q50": 30.484874481211737,
+        "q75": 499.4682430908673,
+        "by_dex": {
+          "meteora": 11,
+          "meteora-damm-v2": 16,
+          "orca": 6,
+          "pumpswap": 76,
+          "raydium": 23,
+          "raydium-clmm": 42
+        },
+        "coverage": {
+          "subranges": [
+            {
+              "lo_h": 720.0,
+              "hi_h": 734.0,
+              "pools": 15,
+              "pages": 7
+            },
+            {
+              "lo_h": 734.0,
+              "hi_h": 748.0,
+              "pools": 5,
+              "pages": 4
+            },
+            {
+              "lo_h": 748.0,
+              "hi_h": 762.0,
+              "pools": 17,
+              "pages": 3
+            },
+            {
+              "lo_h": 762.0,
+              "hi_h": 776.0,
+              "pools": 8,
+              "pages": 5
+            },
+            {
+              "lo_h": 776.0,
+              "hi_h": 790.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 790.0,
+              "hi_h": 804.0,
+              "pools": 17,
+              "pages": 4
+            },
+            {
+              "lo_h": 804.0,
+              "hi_h": 818.0,
+              "pools": 15,
+              "pages": 5
+            },
+            {
+              "lo_h": 818.0,
+              "hi_h": 832.0,
+              "pools": 17,
+              "pages": 3
+            },
+            {
+              "lo_h": 832.0,
+              "hi_h": 846.0,
+              "pools": 15,
+              "pages": 10
+            },
+            {
+              "lo_h": 846.0,
+              "hi_h": 860.0,
+              "pools": 17,
+              "pages": 10
+            },
+            {
+              "lo_h": 860.0,
+              "hi_h": 874.0,
+              "pools": 14,
+              "pages": 11
+            },
+            {
+              "lo_h": 874.0,
+              "hi_h": 888.0,
+              "pools": 17,
+              "pages": 5
+            }
+          ],
+          "short_subranges": 6,
+          "sampled_age_h": [
+            720.0,
+            888
+          ]
+        }
+      }
+    },
+    "at": "2026-12-09T06:30:46.394970+00:00",
+    "method": "prereg \u00a713.1: live pools (reserve >= $100, h1 or h6 volume > 0), 12 equal-width age sub-ranges per bucket, first 17 live pools of each, <= 15 pages per sub-range; 30 d+ sampled up to 888 h",
+    "calls": 714,
+    "thin_bucket_min": 50,
+    "sensitivity_v2_2": {
+      "buckets": {
+        "0-6h": {
+          "n": 219,
+          "n_own": 219,
+          "merged_with": [],
+          "q25": 5.185209338086302e-07,
+          "q50": 0.017560177934369,
+          "q75": 0.31718244883129265,
+          "by_dex": {
+            "meteora": 1,
+            "meteora-damm-v2": 77,
+            "orca": 1,
+            "pumpswap": 129,
+            "raydium": 5,
+            "raydium-clmm": 6
+          }
+        },
+        "6-24h": {
+          "n": 219,
+          "n_own": 219,
+          "merged_with": [],
+          "q25": 3.488043462619795e-08,
+          "q50": 6.358161141915001e-05,
+          "q75": 0.020255985586320684,
+          "by_dex": {
+            "meteora-damm-v2": 91,
+            "meteora-dlmm-pro": 6,
+            "pumpswap": 116,
+            "raydium": 5,
+            "raydium-clmm": 1
+          }
+        },
+        "24-48h": {
+          "n": 204,
+          "n_own": 204,
+          "merged_with": [],
+          "q25": 8.265722041861574e-07,
+          "q50": 0.1733627133749227,
+          "q75": 4.731425377959341,
+          "by_dex": {
+            "meteora": 2,
+            "meteora-damm-v2": 54,
+            "orca": 5,
+            "pumpswap": 128,
+            "raydium": 8,
+            "raydium-clmm": 7
+          }
+        },
+        "2-7d": {
+          "n": 92,
+          "n_own": 92,
+          "merged_with": [],
+          "q25": 0.9577831163333774,
+          "q50": 6.84393269738389,
+          "q75": 111.72467997351511,
+          "by_dex": {
+            "meteora": 6,
+            "meteora-damm-v2": 8,
+            "meteora-dlmm-pro": 4,
+            "orca": 4,
+            "pumpswap": 56,
+            "raydium": 2,
+            "raydium-clmm": 12
+          }
+        },
+        "7-30d": {
+          "n": 247,
+          "n_own": 44,
+          "merged_with": [
+            "30d+"
+          ],
+          "q25": 8.761850352705949,
+          "q50": 63.44092870148272,
+          "q75": 653.2231125038281,
+          "by_dex": {
+            "meteora": 3,
+            "meteora-damm-v2": 4,
+            "pumpswap": 34,
+            "raydium": 2,
+            "raydium-clmm": 1
+          }
+        },
+        "30d+": {
+          "n": 247,
+          "n_own": 203,
+          "merged_with": [
+            "7-30d"
+          ],
+          "q25": 8.761850352705949,
+          "q50": 63.44092870148272,
+          "q75": 653.2231125038281,
+          "by_dex": {
+            "meteora": 8,
+            "meteora-damm-v2": 29,
+            "orca": 13,
+            "pumpswap": 89,
+            "raydium": 28,
+            "raydium-clmm": 36
+          }
+        }
+      },
+      "at": "2026-12-09T04:12:28.603187+00:00",
+      "min_pools": 200,
+      "thin_bucket_min": 50
+    },
+    "diagnostic_calls": 168
+  },
+  "sol_reference_pool": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
+  "n_pools": 22612,
+  "n_alive": 117,
+  "n_alive_t90": 1180,
+  "n_clusters": 1935,
+  "snapshot_at": "2026-12-09 11:26:13.203485+00:00",
+  "headline_size_usd": 500.0,
+  "naive_universe": "alive",
+  "n_boot": 2000,
+  "quick": false,
+  "run_at": "2026-12-09T23:22:03.132241+00:00"
+}

@@ -1,0 +1,58 @@
+{
+  "n": 9494,
+  "share_stopped_before_exit": 0.43827680640404465,
+  "mean_all": 18.295227779305282,
+  "mean_without_top5": 6.270298132642759,
+  "top5_share_of_total_pnl": 0.6574518794899663,
+  "headline_rule": "R4",
+  "headline_size_usd": 500.0,
+  "not_executable_share_at_500": 0.09086268504338949,
+  "headline_size_rule": "prereg \u00a712.9: $100 if more than 50% of R4 trades are not executable at $500",
+  "naive_universe": "alive",
+  "naive_universe_n": {
+    "alive": 116,
+    "in_megafilter": 376,
+    "alive_t90": 1175
+  },
+  "naive_universe_rule": "prereg \u00a712.3: D1, then megafilter-visible, then t0+90d, then fallback",
+  "missing_pools_lower_bound": 0,
+  "missing_by_stratum": {},
+  "unresolved_discovered_pools": 0,
+  "naive_universe_share": 0.01676101185211392,
+  "naive_share_dead": 0.012447210491220271,
+  "naive_share_alive": 0.8461538461538461,
+  "megafilter_finding": {
+    "dead": {
+      "k": 280,
+      "n": 22495,
+      "share": 0.012447210491220271,
+      "ci_low": 0.01092983581203013,
+      "ci_high": 0.014057398603090973
+    },
+    "alive": {
+      "k": 99,
+      "n": 117,
+      "share": 0.8461538461538461,
+      "ci_low": 0.7777777777777778,
+      "ci_high": 0.9068165915098739
+    },
+    "queried": "2026-12-09",
+    "text": "Of 22,495 Solana pools from Q2 2025 that no longer trade, a megafilter query for their launch hour returned 280 (1.2%). Of 117 that still trade, it returned 99. Queried 2026-12-09; pools found through CoinGecko's historical trades endpoint."
+  },
+  "statements": {
+    "d1_data_informed": "\"Alive\" means at least $1,000 traded in the 30 days before the snapshot and at least $1,000 of reserves. The first written rule was \"any trade in the last 30 days\". Before any backtest was run, a data check showed that rule counts abandoned pools as alive, because bots still send trades of a few cents to them. We changed the rule on 9 Dec 2026, recorded the change in the pre-registration (D1), and show results under the original rule and under stricter and looser thresholds below. No strategy result had been seen when the rule changed.",
+    "estimand": "The cohort is young Solana pools weighted by their early (pre-entry) trading activity, i.e. pools as a trader meets them on the tape, not all launches.",
+    "scope_wsol": "Pools are found through wSOL trades, so the cohort is wSOL-quoted in practice; USDC/USDT-quoted pools number zero by design.",
+    "ci_scope": "Confidence intervals are conditional on one launch quarter (Q2 2025) and do not cover other regimes.",
+    "fees": "pool_fee_percentage is today's fee, not the 2025 fee; a flat 0.25% fee rerun is shown as sensitivity.",
+    "proxy": "Reserve proxy R = k(age) x 24h volume: understates rug losses, overstates impact on CLMM/DLMM pools."
+  },
+  "d1_tooltip": "Alive = \u2265 $1k volume in the last 30 days and \u2265 $1k reserves. Rule revised once before any backtest; see Method.",
+  "sampling": {
+    "windows_drawn": 800,
+    "stopped": "N >= 100",
+    "truncated_windows": 800,
+    "usdc_usdt_quoted_pools": 0,
+    "snapshot_S": "2026-12-09T11:26:13.203485+00:00"
+  }
+}

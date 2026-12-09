@@ -116,3 +116,19 @@ included), 168 diagnostic and 714 v2.3 calibration (both ≤ 10 RPM, counted tow
   stop (labels at S, megafilter lookups, pre-T_d minute candles, SOL pool). Trading budget used ≈ 123k of 250k.
 - Public outputs (counts only): sampling_summary.json, stopping_recount.json, sol_reference.json (pool address).
 - **No backtest has been run and no return computed or viewed. `run_backtests.py` waits for Nat's go.**
+
+## Session 4 — 10 Dec 2026: first real backtest (prereg-v2.3 gate)
+- `scripts/run_backtests.py` run once, as pre-registered, at HEAD 7972fd9 (2,000 cluster-bootstrap resamples,
+  cache only, 10.8 min). No settings changed, no reruns. Results in data/results/ (aggregates and per-trade
+  returns; no prices).
+- Headline size stays $500 (not-executable share 9.1% < 50%); naive universe = D1 (116 R4 survivors).
+- **Flags for FABLE R4 (no changes made):**
+  1. The primary (dead exit = last price) is dominated by price artifacts. Drained pools' last candle is often a
+     tiny trade at an absurd price (e.g. $2.60 at 10,000× the previous close). The volume proxy then calls the exit
+     fillable. Gross + dead pools = +12.4M %; honest +1,830% → −82.5% without the top 1% of trades; the dead = −100%
+     bracket gives −74.3%.
+  2. `pool_fee_percentage` is null for all 22,612 pools, so every trade used the 0.25% default. The flat-0.25%
+     variant is identical to the primary by construction, and the headline statement "pool_fee_percentage is
+     today's fee" does not describe what was used.
+  3. Results are very sensitive to k (honest: q25 +276%, q50 +1,830%, q75 +14,421%, v2.2 k +110%).
+  4. All 800 sampling windows were truncated at 600 trades.

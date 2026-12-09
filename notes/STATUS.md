@@ -89,6 +89,8 @@ None yet. No real cohort data has been pulled and no backtest has been run.
 |---|---|---|---|---|---|---|---|---|
 | 1 | 200 | 200 | 13,790 | 6,620 | 6,393 (pumpswap 3,952, raydium 2,253, meteora 182, orca 6) | 42 | 42 | 13,860 |
 | 2 | 400 | 200 | 9,485 | 5,852 | 12,037 (pumpswap 7,352, raydium 4,320, meteora 357, orca 8) | 76 | 76 | 25,946 (+882 external) |
+| 3 | 600 | 200 | 7,765 | 5,407 | 17,229 (pumpswap 10,581, raydium 6,160, meteora 475, orca 13) | – | 94 | 37,995 |
+| 4 | 800 | 200 | 7,419 | 5,580 | 22,612 (pumpswap 13,876, raydium 8,081, meteora 636, orca 19) | – | **116** | 49,507 |
 
 - Every stage-1 window hit the 600-trade read limit (2 × 300 per window), so inclusion within a window is
   approximate everywhere, not only in rare cases. This is pre-registered as reported-not-fixed; flagged for R4.
@@ -102,3 +104,15 @@ included), 168 diagnostic and 714 v2.3 calibration (both ≤ 10 RPM, counted tow
   were complete. Resumed 08:39 UTC with the committed v2.3 code (b7c4861): per §13.5 the incomplete stage-3 rows
   were discarded (25,525 window rows) and stage 3 is redone from the cache; the resumed process recounts N with
   the v2.3 k itself. A watcher resumes it again after a crash (max 5 times, only once the API answers).
+
+### Pull finished (10 Dec 2026)
+- **Stopped: N ≥ 100 at the end of stage 4** (N = 116 under the v2.3 k, recounted by the resumed process itself;
+  stages 3–4 ran only under v2.3 code). 800 windows; S = 9 Dec 2026 11:26:13 UTC; all labels taken once at S.
+- The watcher needed no further resumes after the stage-3 crash.
+- Cohort: 22,612 eligible pools (pumpswap 13,876, raydium 8,081, meteora 636, orca 19); 847 low launch volume;
+  0 unresolved. Alive at S (D1): 117 (pumpswap 92, raydium 13, meteora 11, orca 1). In megafilter today: 379.
+- Every one of the 800 windows hit the 600-trade read limit (flagged for R4).
+- Calls: 49,507 build (+882 diagnostic / v2.3 calibration = 50,389 of the 120k build cap) and 70,968 after the
+  stop (labels at S, megafilter lookups, pre-T_d minute candles, SOL pool). Trading budget used ≈ 123k of 250k.
+- Public outputs (counts only): sampling_summary.json, stopping_recount.json, sol_reference.json (pool address).
+- **No backtest has been run and no return computed or viewed. `run_backtests.py` waits for Nat's go.**

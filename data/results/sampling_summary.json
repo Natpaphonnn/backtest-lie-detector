@@ -1,0 +1,154 @@
+{
+  "stages": [
+    {
+      "stage": 1,
+      "windows": 200,
+      "windows_cum": 200,
+      "seen_rows": 25379,
+      "truncated_windows": 200,
+      "new_resolved": 13790,
+      "new_unresolved": 0,
+      "new_candidates": 6620,
+      "new_eligible": 6393,
+      "eligible_cum": 6393,
+      "eligible_by_stratum": {
+        "meteora": 182,
+        "orca": 6,
+        "pumpswap": 3952,
+        "raydium": 2253
+      },
+      "N_survivors_executable_both_lags": 42,
+      "finished_at": "2026-12-09T05:56:49.229020+00:00",
+      "build_calls_cum": 13860
+    },
+    {
+      "stage": 2,
+      "windows": 200,
+      "windows_cum": 400,
+      "seen_rows": 25901,
+      "truncated_windows": 200,
+      "new_resolved": 9485,
+      "new_unresolved": 0,
+      "new_candidates": 5852,
+      "new_eligible": 5644,
+      "eligible_cum": 12037,
+      "eligible_by_stratum": {
+        "meteora": 357,
+        "orca": 8,
+        "pumpswap": 7352,
+        "raydium": 4320
+      },
+      "N_survivors_executable_both_lags": 76,
+      "finished_at": "2026-12-09T07:32:32.081669+00:00",
+      "build_calls_cum": 25946,
+      "N_current_k": 76,
+      "k_version_current": "v2.3"
+    },
+    {
+      "stage": 3,
+      "windows": 200,
+      "windows_cum": 600,
+      "seen_rows": 25525,
+      "truncated_windows": 200,
+      "new_resolved": 7765,
+      "new_unresolved": 0,
+      "new_candidates": 5407,
+      "new_eligible": 5192,
+      "eligible_cum": 17229,
+      "eligible_by_stratum": {
+        "meteora": 475,
+        "orca": 13,
+        "pumpswap": 10581,
+        "raydium": 6160
+      },
+      "N_survivors_executable_both_lags": 94,
+      "k_version": "v2.3",
+      "finished_at": "2026-12-09T09:59:54.912494+00:00",
+      "build_calls_cum": 37995,
+      "N_current_k": 94,
+      "k_version_current": "v2.3"
+    },
+    {
+      "stage": 4,
+      "windows": 200,
+      "windows_cum": 800,
+      "seen_rows": 25590,
+      "truncated_windows": 200,
+      "new_resolved": 7419,
+      "new_unresolved": 0,
+      "new_candidates": 5580,
+      "new_eligible": 5383,
+      "eligible_cum": 22612,
+      "eligible_by_stratum": {
+        "meteora": 636,
+        "orca": 19,
+        "pumpswap": 13876,
+        "raydium": 8081
+      },
+      "N_survivors_executable_both_lags": 116,
+      "k_version": "v2.3",
+      "finished_at": "2026-12-09T11:26:13.203485+00:00",
+      "build_calls_cum": 49507,
+      "N_current_k": 116,
+      "k_version_current": "v2.3"
+    }
+  ],
+  "stopped": "N >= 100",
+  "snapshot_S": "2026-12-09T11:26:13.203485+00:00",
+  "windows_drawn": 800,
+  "build_calls": 49507,
+  "calls_after_stop": 70968,
+  "truncated_windows": 800,
+  "unresolved_pools": 0,
+  "usdc_usdt_quoted_pools": 0,
+  "rule": "prereg \u00a712.2: stop at N >= 100, 1,400 windows or 120k calls",
+  "cohort_pools": 22612,
+  "cohort_by_stratum": {
+    "meteora": 636,
+    "orca": 19,
+    "pumpswap": 13876,
+    "raydium": 8081
+  },
+  "sampling_log": [
+    {
+      "stratum": "meteora",
+      "status": "eligible",
+      "pools": 636
+    },
+    {
+      "stratum": "meteora",
+      "status": "low_launch_volume",
+      "pools": 130
+    },
+    {
+      "stratum": "orca",
+      "status": "eligible",
+      "pools": 19
+    },
+    {
+      "stratum": "orca",
+      "status": "low_launch_volume",
+      "pools": 6
+    },
+    {
+      "stratum": "pumpswap",
+      "status": "eligible",
+      "pools": 13876
+    },
+    {
+      "stratum": "pumpswap",
+      "status": "low_launch_volume",
+      "pools": 504
+    },
+    {
+      "stratum": "raydium",
+      "status": "eligible",
+      "pools": 8081
+    },
+    {
+      "stratum": "raydium",
+      "status": "low_launch_volume",
+      "pools": 207
+    }
+  ]
+}

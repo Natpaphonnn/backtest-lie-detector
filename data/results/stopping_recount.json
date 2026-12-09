@@ -17,11 +17,29 @@
       "N_current_k": 76,
       "k_current": "v2.3",
       "stop_now": false
+    },
+    {
+      "stage": 3,
+      "windows_cum": 600,
+      "N_logged": 94,
+      "k_logged": "v2.3",
+      "N_current_k": 94,
+      "k_current": "v2.3",
+      "stop_now": false
+    },
+    {
+      "stage": 4,
+      "windows_cum": 800,
+      "N_logged": 116,
+      "k_logged": "v2.3",
+      "N_current_k": 116,
+      "k_current": "v2.3",
+      "stop_now": true
     }
   ],
   "target": 100,
   "calls_for_recount": 0,
-  "build_calls_incl_external": 26828,
-  "pull_stopped": null,
+  "build_calls_incl_external": 49507,
+  "pull_stopped": "N >= 100",
   "rule": "prereg \u00a713.5"
 }

@@ -74,6 +74,8 @@ volume since launch, which is smallest for the youngest pools.
 |---|---|---|---|---|---|
 | 1 | 200 | 6,393 | 42 | 42 | 42 |
 | 2 | 400 | 12,037 | – | 76 | 76 (first recount that counts) |
+| 3 | 600 | 17,229 | – | – (process restarted on v2.3 code) | 94 |
+| 4 | 800 | 22,612 | – | – | **116 → stop** |
 
 At stage 1, N does not depend on k: every provisional survivor's $500 R4 entry is executable under either k, so
 N is limited by the number of survivors (42 of 6,393 eligible, 0.66%). Under §13.5 the first recount that counts

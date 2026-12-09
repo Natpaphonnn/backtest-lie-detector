@@ -74,10 +74,11 @@ def eligibility(ohlcv: pd.DataFrame, t0: pd.Timestamp) -> tuple[bool, float]:
     return vol >= ELIGIBILITY_MIN_VOLUME_USD, vol
 
 
-def label_alive(last_trade_day: pd.Timestamp | None, reserve_usd: float | None, snapshot: pd.Timestamp) -> bool:
+def label_alive(last_trade_day: pd.Timestamp | None, reserve_usd: float | None, snapshot: pd.Timestamp,
+                max_days: int = ALIVE_MAX_DAYS_SINCE_TRADE) -> bool:
     if last_trade_day is None or reserve_usd is None or pd.isna(reserve_usd) or pd.isna(last_trade_day):
         return False
-    recent = last_trade_day >= snapshot.floor("D") - pd.Timedelta(days=ALIVE_MAX_DAYS_SINCE_TRADE)
+    recent = last_trade_day >= snapshot.floor("D") - pd.Timedelta(days=max_days)
     return bool(recent and reserve_usd >= ALIVE_MIN_RESERVE_USD)
 
 

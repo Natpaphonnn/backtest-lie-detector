@@ -3,7 +3,6 @@
 import pandas as pd
 import pytest
 
-from graveyard import client as client_mod
 from graveyard.cache import Cache
 from graveyard.client import OnchainClient
 from graveyard.costs import CostModel
@@ -18,7 +17,7 @@ from tests.fixtures.fake_api import FakeSession
 @pytest.fixture()
 def fetcher(tmp_path, monkeypatch):
     monkeypatch.setenv("COINGECKO_API_KEY", "")
-    monkeypatch.setattr(client_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(OnchainClient, "_backoff", staticmethod(lambda attempt, retry_after: None))
     sess = FakeSession(pd.Timestamp.now(tz="UTC"))
     return Fetcher(client=OnchainClient(rpm=10_000, session=sess), cache=Cache(tmp_path / "cache")), sess
 

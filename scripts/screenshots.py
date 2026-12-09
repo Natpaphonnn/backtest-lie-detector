@@ -1,0 +1,116 @@
+"""Capture the 4 README screenshots from the running app (rerun on 15 Dec with the real results).
+
+  # real results (data/results/), app started here on a free port -> docs/screenshots/*.png
+  .venv/bin/python scripts/screenshots.py
+
+  # against the deployed app instead
+  .venv/bin/python scripts/screenshots.py --url https://<app>.streamlit.app
+
+  # dry run on the SYNTHETIC fake cohort (never written to docs/: output goes to a temp folder)
+  .venv/bin/python scripts/screenshots.py --synthetic
+
+Needs: pip install -r requirements-dev.txt && python -m playwright install chromium
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+SHOTS = (  # (file name, url path of the st.navigation page)
+    ("01_lie_detector", ""),
+    ("02_survivorship", "survivorship"),
+    ("03_trade_explorer", "trades"),
+    ("04_graveyard", "universe"),
+)
+READY_TEXT = "Data by CoinGecko API"
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def _start_app(port: int, data_dir: Path | None) -> subprocess.Popen:
+    env = {**os.environ}
+    if data_dir is not None:
+        env["GRAVEYARD_DATA_DIR"] = str(data_dir)
+        env["COINGECKO_API_KEY"] = ""  # synthetic dry run: no live calls
+    proc = subprocess.Popen([sys.executable, "-m", "streamlit", "run", str(ROOT / "streamlit_app.py"),
+                             "--server.port", str(port), "--server.headless", "true",
+                             "--browser.gatherUsageStats", "false"],
+                            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    for _ in range(120):
+        try:
+            if urllib.request.urlopen(f"http://127.0.0.1:{port}/_stcore/health", timeout=1).read() == b"ok":
+                return proc
+        except OSError:
+            time.sleep(0.5)
+    proc.kill()
+    raise RuntimeError("streamlit did not start")
+
+
+def capture(base_url: str, out: Path, width: int = 1440, height: int = 1000) -> list[Path]:
+    from playwright.sync_api import sync_playwright
+
+    out.mkdir(parents=True, exist_ok=True)
+    files = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
+        for name, path in SHOTS:
+            page.goto(f"{base_url.rstrip('/')}/{path}", wait_until="networkidle")
+            page.get_by_text(READY_TEXT, exact=False).first.wait_for(timeout=60_000)
+            page.wait_for_timeout(2_500)  # let vega-lite charts finish drawing
+            f = out / f"{name}.png"
+            page.screenshot(path=str(f))
+            files.append(f)
+            print(f"saved {f}")
+        browser.close()
+    return files
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--url", help="capture an already running/deployed app instead of starting one")
+    ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--synthetic", action="store_true", help="dry run on the fake cohort (output to a temp dir)")
+    args = ap.parse_args()
+
+    data_dir = None
+    if args.synthetic:
+        from tests.fixtures.fake_pipeline import run_fake_pipeline
+        data_dir = Path(tempfile.mkdtemp(prefix="lie_detector_synthetic_"))
+        run_fake_pipeline(data_dir, n_boot=50, n_alive=36, n_dead=44, n_tiny=2)
+        out = args.out or data_dir / "screenshots"
+        if (ROOT / "docs") in out.resolve().parents:
+            sys.exit("refusing to write SYNTHETIC screenshots into docs/")
+    else:
+        out = args.out or ROOT / "docs" / "screenshots"
+
+    proc = None
+    try:
+        if args.url:
+            base = args.url
+        else:
+            port = _free_port()
+            proc = _start_app(port, data_dir)
+            base = f"http://127.0.0.1:{port}"
+        capture(base, out)
+    finally:
+        if proc is not None:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()

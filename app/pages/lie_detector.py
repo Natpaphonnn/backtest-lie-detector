@@ -2,7 +2,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import (NAIVE_LABELS, RULE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
+from app.common import (NAIVE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
                         require, risk_note)
 
 st.title("Backtest Lie Detector")
@@ -20,7 +20,7 @@ if require(data, "waterfall", "grid", "shapley"):
     left, right = st.columns([3, 1])
     with right:
         rule, size = st.selectbox("Strategy & trade size", combos, index=default,
-                                  format_func=lambda c: f"{RULE_LABELS.get(c[0], c[0])} · ${c[1]:,.0f}")
+                                  format_func=lambda c: f"{c[0]} · ${c[1]:,.0f}")
         st.markdown("**Switches**")
         dead_on = st.toggle("Include dead pools", True)
         costs_on = st.toggle("Fees & slippage", True)
@@ -74,10 +74,14 @@ if require(data, "waterfall", "grid", "shapley"):
                 prev = r.estimate
         b = pd.DataFrame(bars)
         b["order"] = range(len(b))
+        short = ["Naive", "+ dead|pools", "+ fees &|slippage", "+ 1 h late|= honest", "fragility:|− top-5",
+                 "fragility:|− top 1%"]
+        b["label"] = short[:len(b)]
         colors = alt.Scale(domain=["naive", "correction", "honest", "fragility"],
                            range=["#5b8def", "#e5484d", "#39d98a", "#8a8f98"])
         base = alt.Chart(b).encode(x=alt.X("label:N", sort=alt.SortField("order"), title=None,
-                                           axis=alt.Axis(labelAngle=-20, labelLimit=220)))
+                                           axis=alt.Axis(labelAngle=0, labelLimit=160, labelOverlap=False,
+                                                         labelExpr="split(datum.label, '|')")))
         chart = (base.mark_bar(size=46).encode(
                     y=alt.Y("start:Q", title="Mean net return per trade", axis=alt.Axis(format="%")), y2="end:Q",
                     color=alt.Color("kind:N", scale=colors, legend=None),

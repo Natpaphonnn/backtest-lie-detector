@@ -18,6 +18,15 @@ METRIC_LABELS = {"mean_ret": "Mean net return / trade", "hit_rate": "Hit rate",
                  "worst_ret": "Worst trade", "max_dd_units": "Max drawdown (trade-size units)"}
 
 
+STATIC_ONLY = ("Live data is off: no CoinGecko API key is configured for this app. Showing the pre-registered "
+               "static results only.")
+
+
+def solscan(address: str) -> str:
+    """Explorer link for a Solana pool or wallet account."""
+    return f"https://solscan.io/account/{address}"
+
+
 def init_secrets() -> None:
     """On Streamlit Cloud the key lives in st.secrets; expose it as the env var the client reads."""
     if not os.environ.get("COINGECKO_API_KEY"):

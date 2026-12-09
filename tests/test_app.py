@@ -4,27 +4,8 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from graveyard import config
-from graveyard.client import OnchainClient
-from tests.fixtures.fake_pipeline import run_fake_pipeline
 
 PAGES = ["lie_detector", "survivorship", "trades", "universe", "method", "wallet"]
-
-
-@pytest.fixture(scope="module")
-def results_dir(tmp_path_factory):
-    tmp = tmp_path_factory.mktemp("app")
-    run = run_fake_pipeline(tmp, n_boot=50, n_alive=36, n_dead=44, n_tiny=2)
-    return run["results"]
-
-
-@pytest.fixture()
-def use_results(results_dir, monkeypatch):
-    monkeypatch.setenv("COINGECKO_API_KEY", "")
-    monkeypatch.setattr(OnchainClient, "_backoff", staticmethod(lambda attempt, retry_after: None))
-    monkeypatch.setattr(config, "RESULTS_DIR", results_dir)
-    st.cache_data.clear()
-    yield results_dir
-    st.cache_data.clear()
 
 
 @pytest.mark.parametrize("page", PAGES)

@@ -1,6 +1,6 @@
 import streamlit as st
 
-from app.common import attribution, load_results, pct, risk_note
+from app.common import STATIC_ONLY, attribution, load_results, pct, risk_note, solscan
 from graveyard import config
 from graveyard.client import APIError
 from graveyard.costs import CostModel
@@ -17,7 +17,7 @@ addr = st.text_input("Solana wallet address", placeholder="e.g. 7xKX…")
 days = st.select_slider("Look-back window (days)", [7, 14, 30], 30)
 
 if not config.has_key():
-    st.warning("Wallet lookups need the app's CoinGecko API key (wallet trades are an Analyst-plan endpoint).")
+    st.warning(STATIC_ONLY + " Wallet lookups need the key (wallet trades are an Analyst-plan endpoint).")
 elif addr:
     if not is_solana_address(addr):
         st.error("That doesn't look like a Solana address (base58, 32–44 characters).")
@@ -49,8 +49,11 @@ elif addr:
             med_obs, med_mod = t["obs_slippage"].median(), t["model_slippage"].median()
             st.markdown(f"**Estimated slippage per swap (median):** observed vs hourly mid {pct(med_obs, 2)} · "
                         f"modelled from pool volume {pct(med_mod, 2)}. Both are estimates, not exact fills.")
+            st.markdown(f"[Wallet on Solscan]({solscan(addr)})")
             st.subheader("Pools this wallet traded")
-            st.dataframe(p.sort_values(["alive_now", "wallet_volume_usd"], ascending=[True, False]),
+            st.dataframe(p.sort_values(["alive_now", "wallet_volume_usd"], ascending=[True, False])
+                         .assign(solscan=lambda d: d["pool_address"].map(solscan)),
+                         column_config={"solscan": st.column_config.LinkColumn("Solscan", display_text="open")},
                          hide_index=True, width="stretch")
             with st.expander("All swaps"):
                 st.dataframe(t, hide_index=True, width="stretch")

@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from app.common import RULE_LABELS, attribution, load_results, pct, risk_note
+from app.common import RULE_LABELS, STATIC_ONLY, attribution, load_results, pct, risk_note, solscan
 from graveyard import config
 from graveyard.costs import age_bucket
 
@@ -17,7 +17,9 @@ if tp is None:
     st.info("No results yet.")
 else:
     c1, c2, c3 = st.columns(3)
-    rule = c1.selectbox("Rule", sorted(tp.rule.unique()), format_func=lambda r: RULE_LABELS.get(r, r))
+    rules = sorted(tp.rule.unique())
+    rule = c1.selectbox("Rule", rules, index=rules.index("R4") if "R4" in rules else 0,
+                        format_func=lambda r: RULE_LABELS.get(r, r))
     size = c2.selectbox("Size", sorted(tp.size_usd.unique()), format_func=lambda s: f"${s:,.0f}",
                         index=sorted(tp.size_usd.unique()).index(500.0) if 500.0 in set(tp.size_usd) else 0)
     lag = c3.radio("Execution", [1, 0], format_func={0: "on time", 1: "1 h late"}.get, horizontal=True)
@@ -29,6 +31,8 @@ else:
     if r is not None:
         tr = t.loc[r.name]
         st.subheader(f"Fill math · {tr.pool_address[:6]}…{tr.pool_address[-4:]}")
+        st.markdown(f"[Pool on Solscan]({solscan(tr.pool_address)}) · {tr.stratum} · "
+                    f"{'alive today' if tr.alive else 'dead today'}")
         fee = tr.fee_pct if pd.notna(tr.fee_pct) else 0.25
         st.markdown(f"""
 - Pool age at entry **{tr.age_entry_h:.1f} h** → k bucket **{age_bucket(tr.age_entry_h)}**; trailing-24h volume
@@ -40,7 +44,7 @@ else:
 """)
         st.session_state.setdefault("live_calls", 0)
         if not config.has_key():
-            st.caption("Live candles need the app's API key; showing the pre-computed numbers only.")
+            st.caption(STATIC_ONLY)
         elif st.session_state.live_calls >= MAX_LIVE_CALLS:
             st.caption("Live lookup limit for this session reached. Pre-registered results only.")
         elif st.button("Load hourly candles for this trade (live)"):

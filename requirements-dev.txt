@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest>=8
+pyflakes>=3
+playwright>=1.48   # scripts/screenshots.py only; then: python -m playwright install chromium

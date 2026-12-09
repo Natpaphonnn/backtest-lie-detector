@@ -1,70 +1,54 @@
 """Render every Streamlit page on results produced by the network-free fake pipeline (SYNTHETIC data)."""
-import json
-
-import pandas as pd
 import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from graveyard import config
-from graveyard.cache import Cache
 from graveyard.client import OnchainClient
-from graveyard.costs import CostModel
-from graveyard.engine import RULES, run_rule
-from graveyard.fetch import Fetcher
-from graveyard.pipeline import calibrate, eligible, survival
-from graveyard.stats import survivor_gap
-from graveyard.universe import DATA_DAYS_AFTER_LAUNCH, UniverseLog
-from tests.fixtures.fake_api import FakeSession
+from tests.fixtures.fake_pipeline import run_fake_pipeline
+
+PAGES = ["lie_detector", "survivorship", "trades", "universe", "method", "wallet"]
+
+
+@pytest.fixture(scope="module")
+def results_dir(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("app")
+    run = run_fake_pipeline(tmp, n_boot=50, n_alive=36, n_dead=44, n_tiny=2)
+    return run["results"]
 
 
 @pytest.fixture()
-def results_dir(tmp_path, monkeypatch):
+def use_results(results_dir, monkeypatch):
     monkeypatch.setenv("COINGECKO_API_KEY", "")
     monkeypatch.setattr(OnchainClient, "_backoff", staticmethod(lambda attempt, retry_after: None))
-    monkeypatch.setattr(config, "CACHE_DIR", tmp_path / "cache")
-    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path / "results")
-    (tmp_path / "results").mkdir()
-    sess = FakeSession(pd.Timestamp.now(tz="UTC"), fail_first=False)
-    f = Fetcher(client=OnchainClient(rpm=10_000, session=sess), cache=Cache())
-    cand = f.pools_multi(list(sess.pools)).assign(stratum="pumpswap")
-    ulog = UniverseLog()
-    uni = survival(f, eligible(f, cand, 250, ulog))
-    cal = calibrate(f, max_pages=5, min_pools=10)
-    cm = CostModel(k=cal["k_reserve_per_24h_volume"])
-
-    def load(p):
-        t0 = p["pool_created_at"]
-        return f.ohlcv_window(p["pool_address"], t0.floor("h"), t0 + pd.Timedelta(days=DATA_DAYS_AFTER_LAUNCH))
-
-    trades, gaps = [], []
-    for rule in RULES.values():
-        tr = run_rule(uni, load, rule, cm)
-        if tr.empty:
-            continue
-        tr["config"] = "size500_slip1.0_last_price"
-        trades.append(tr)
-        g = survivor_gap(uni, tr, n_boot=50)
-        g["rule"], g["config"], g["scope"] = rule.id, tr["config"].iloc[0], "pooled"
-        g["n_all"], g["n_survivors"] = g.attrs["n_all"], g.attrs["n_survivors"]
-        gaps.append(g)
-    r = tmp_path / "results"
-    uni.to_parquet(r / "universe.parquet")
-    ulog.frame().to_parquet(r / "universe_log.parquet")
-    pd.concat(trades).to_parquet(r / "trades.parquet")
-    pd.concat(gaps).to_parquet(r / "gap.parquet")
-    (r / "calibration.json").write_text(json.dumps(cal))
-    (r / "run_meta.json").write_text(json.dumps({"k": cal["k_reserve_per_24h_volume"], "git_commit": "test",
-                                                 "prereg_tag": "prereg-v1", "run_at": "x", "snapshot_at": "x"}))
+    monkeypatch.setattr(config, "RESULTS_DIR", results_dir)
     st.cache_data.clear()
-    yield r
+    yield results_dir
     st.cache_data.clear()
 
 
-@pytest.mark.parametrize("page", ["universe", "results", "builder", "method", "wallet"])
-def test_page_renders_with_results(results_dir, page):
+@pytest.mark.parametrize("page", PAGES)
+def test_page_renders_with_results(use_results, page):
     at = AppTest.from_file(f"../app/pages/{page}.py", default_timeout=60).run()
     assert not at.exception, [e.message for e in at.exception]
     assert any("CoinGecko API" in c.value for c in at.caption), "attribution missing"
-    if page in ("universe", "results"):
+    if page in ("lie_detector", "survivorship", "universe", "trades"):
         assert not at.info, [i.value for i in at.info]  # i.e. not the 'no results yet' state
+
+
+def test_lie_detector_headline(use_results):
+    at = AppTest.from_file("../app/pages/lie_detector.py", default_timeout=60).run()
+    assert any("How much of your Solana backtest is real?" in m.value for m in at.markdown)
+    assert any("prereg-v2.1" in c.value for c in at.caption)
+    for t in at.toggle:  # every switch combination renders
+        t.set_value(False)
+    at.run()
+    assert not at.exception
+
+
+@pytest.mark.parametrize("page", ["lie_detector", "survivorship", "universe"])
+def test_page_without_results(tmp_path, monkeypatch, page):
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path)
+    st.cache_data.clear()
+    at = AppTest.from_file(f"../app/pages/{page}.py", default_timeout=30).run()
+    assert not at.exception and at.info

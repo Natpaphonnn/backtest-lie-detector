@@ -39,17 +39,42 @@ def risk_note() -> None:
                "not predict future results. Most newly launched tokens lose most of their value.")
 
 
+PARQUETS = ("grid", "waterfall", "shapley", "bracket", "trades_public", "universe_public", "survivor_gap_v1")
+JSONS = ("calibration_age", "run_meta", "headline", "probe_megafilter", "probe_completeness", "sol_reference")
+CSVS = ("haircut", "cohort", "sampling_log_summary", "executability")
+
+
 @st.cache_data(show_spinner=False)
 def load_results() -> dict:
+    """Public, committed aggregates only (data/results). No prices or candles are stored there."""
     r = config.RESULTS_DIR
     out: dict = {}
-    for name in ("universe", "trades", "gap", "universe_log"):
+    for name in PARQUETS:
         p = r / f"{name}.parquet"
         out[name] = pd.read_parquet(p) if p.exists() else None
-    for name in ("calibration", "run_meta", "probe_megafilter"):
+    for name in JSONS:
         p = r / f"{name}.json"
         out[name] = json.loads(p.read_text()) if p.exists() else None
+    for name in CSVS:
+        p = r / f"{name}.csv"
+        out[name] = pd.read_csv(p) if p.exists() else None
     return out
+
+
+def provenance(data: dict) -> None:
+    m = data.get("run_meta") or {}
+    if m:
+        st.caption(f"Pre-registered: prereg-v1 `{str(m.get('prereg_v1', '?'))[:8]}` · prereg-v2 "
+                   f"`{str(m.get('prereg_v2', '?'))[:8]}` · prereg-v2.1 `{str(m.get('prereg_v2_1', '?'))[:8]}` · "
+                   f"results commit `{str(m.get('git_commit', '?'))[:8]}` · "
+                   f"snapshot {str(m.get('snapshot_at', '?'))[:10]} · {m.get('n_pools', '?')} pools, "
+                   f"{m.get('n_clusters', '?')} sampling clusters, {m.get('n_boot', '?')} bootstrap resamples")
+
+
+def fmt_est(est, lo, hi, estimable=True, digits: int = 1, indicative: bool = False) -> str:
+    if not estimable or pd.isna(est):
+        return "not estimable (n < 30)"
+    return f"{pct(est, digits)}  [{pct(lo, digits)}, {pct(hi, digits)}]" + ("  (indicative, n < 100)" if indicative else "")
 
 
 def require(data: dict, *names: str) -> bool:
@@ -62,4 +87,8 @@ def require(data: dict, *names: str) -> bool:
 
 
 def pct(x: float, digits: int = 1) -> str:
+    return "—" if x is None or pd.isna(x) else f"{x * 100:+.{digits}f}%"
+
+
+def pct_plain(x: float, digits: int = 1) -> str:
     return "—" if x is None or pd.isna(x) else f"{x * 100:.{digits}f}%"

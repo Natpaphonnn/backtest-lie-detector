@@ -16,7 +16,8 @@ except ImportError:  # pragma: no cover
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("GRAVEYARD_DATA_DIR", ROOT / "data"))
 CACHE_DIR = DATA_DIR / "cache"
-RESULTS_DIR = DATA_DIR / "results"
+WORK_DIR = CACHE_DIR / "work"         # private intermediates (raw-derived, contain market data) — gitignored
+RESULTS_DIR = DATA_DIR / "results"    # PUBLIC aggregates only (committed; no prices / OHLCV)
 
 PRO_BASE = "https://pro-api.coingecko.com/api/v3"
 PUBLIC_GT_BASE = "https://api.geckoterminal.com/api/v2"  # keyless dev fallback (onchain only)

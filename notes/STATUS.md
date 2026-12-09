@@ -36,3 +36,37 @@ None yet. No real cohort data has been pulled and no backtest has been run.
    - Can bundled OHLCV be redistributed in a public repo? This decides whether the Strategy builder works on
      Streamlit Cloud. Otherwise ship results only, or fetch at startup with the key in st.secrets.
    - Create the private GitHub repo now, or on 15 Dec?
+
+
+## Session 2 — 9 Dec 2026 (v2.1 implemented in code; no full pull, no backtest)
+
+### Done
+- Prereg: `prereg-v2` (FABLE changes) and `prereg-v2.1` (R2 review) amendments written and tagged; D1 (alive
+  rule) and D2 (fallback B trade-minute sampler) logged in §9.
+- v2.1 in code, all network-free tested:
+  - k by pool-age bucket (0–2 d / 2–7 d / 7–30 d / 30 d+): `pipeline.calibrate_by_age` (megafilter, all stratum
+    dexes), `CostModel.k_by_age`; q25/q75 sensitivity; thin buckets borrow the nearest younger bucket.
+  - Waterfall: Naive → + dead pools → + fees & slippage → + 1 h late = honest; fragility bars (top-5, top 1%)
+    separate; whiskers = min–max over the 6 orders; Shapley shares with paired CIs (`graveyard/lies.py`).
+  - Executability cap (size > Q at entry, k q50): pool dropped from every lag/k variant of that rule×size;
+    counts in `executability.csv`.
+  - Grid: costs × {none, top-5, top 1%} × {survivors, all, gap} × {mean, hit, median}; n < 30 not estimable,
+    n < 100 indicative. Bracket gross / net / dead = −100%. Haircut table (honest has no top-5 removal).
+  - Flat 0.25% fee rerun, SOL-relative variant (reference SOL/USDC pool + hourly OHLCV), naive-universe share
+    (megafilter lookup per cohort hour), snapshot S frozen in the cache manifest.
+  - `run_backtests.py` now requires the `prereg-v2.1` tag; build stages: discover, eligible, survival, naive,
+    calibrate, sol.
+- App rebuilt (dark terminal theme): Lie detector (headline waterfall + switches + Shapley + bottom strip),
+  Survivors vs everyone (gross then net, bracket, haircut download, per-stratum expander), Trade explorer
+  (fill math; live candles only via st.secrets, 10 calls/session), The graveyard (cohort.csv download,
+  megafilter share), Wallet, Method.
+- Tests: 55 passing (costs, engine incl. lag/executability, lies incl. Shapley efficiency, e2e on an 83-pool
+  synthetic cohort, all pages incl. no-results state).
+
+### API calls used so far
+~2,800 of the 250k Trading budget (probes + tiny sample + calibration checks), all at ≤ 190 RPM.
+
+### Waiting
+- **No full pull and no backtest until Nat's go.** FABLE R3 is reviewing (a) sample size: survivors look like
+  ~1–2 % of young pools, so ≥ 30 survivors may need several thousand eligible pools, and (b) size bias of
+  trade-minute sampling (busier pools are more likely to be sampled).

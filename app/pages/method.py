@@ -1,67 +1,66 @@
+import pandas as pd
 import streamlit as st
 
-from app.common import attribution, load_results, risk_note
+from app.common import attribution, load_results, provenance, risk_note
 from graveyard import config
 
-st.title("📐 Method & assumptions")
+st.title("Method & pre-registration")
 data = load_results()
-cal, probe = data.get("calibration"), data.get("probe_megafilter")
+cal, h = data.get("calibration_age"), data.get("headline") or {}
 
 st.markdown("""
-**Why this exists.** If you only backtest on pools that still exist, the pools that rugged or faded never enter
-your sample, and every strategy looks better than it really was. This app fixes the sample *before* looking:
-a launch cohort of Solana AMM pools, with alive and dead pools treated the same.
+**The question.** A typical memecoin backtest uses pools that are alive today, ignores fees and slippage, and
+assumes you trade the instant a signal fires. How much of its return survives fixing those three things?
 
-**Pre-registration.** Universe, sample size, rules, parameters, cost model and metrics were written down,
-committed and git-tagged (`prereg-v1`) before the first backtest. Changes are logged with reasons in the
-deviations section. All four rules are reported, including any that show no gap.
+**Pre-registration.** Universe, rules, parameters, cost model, metrics and the waterfall order were written down,
+committed and git-tagged (`prereg-v1`, `prereg-v2`, `prereg-v2.1`) before the first backtest. Every change is
+logged with its reason in the deviations section. All four rules are reported, whatever they show.
 
-**Universe.** Pools created 2025-04-01 → 2025-06-30 UTC on PumpSwap, Raydium (+CLMM), Meteora (+DAMM v2,
-DLMM Pro) and Orca, quoted in SOL/USDC/USDT. Bonding curves are excluded. 200 random one-hour launch windows
-per DEX group are enumerated through CoinGecko's pool megafilter and shuffled with a fixed seed. Candidates
-are taken in that order until there are 250 eligible pools per group. Eligible means ≥ $1k traded before the
-first decision time, so nothing from the future decides who gets in.
+**Universe (prereg §9 D2).** CoinGecko's pool megafilter returns most live young pools but very few dead ones,
+so it cannot be used to find a graveyard. Instead, 200 random minutes in Apr–Jun 2025 are drawn with a fixed seed;
+every SOL trade in each minute is pulled, and every pool under 24 h old seen there joins the cohort (PumpSwap,
+Raydium, Meteora, Orca). Eligible = ≥ $1k traded before the first decision time. Bootstrap unit = (DEX group,
+minute window). Note: pools are found through trades, so busier pools are more likely to be found.
 
-**Alive vs dead** (at snapshot): alive means the pool traded in the last 30 days *and* still has ≥ $1k
-reserve. Everything else is the graveyard.
+**Alive vs dead (§9 D1).** Alive = ≥ $1k traded in the 30 days before the frozen snapshot and ≥ $1k reserve.
+Secondary: alive 90 days after launch.
 
-**Execution.** Hourly candles. Signals on closes, fills at the next candle's open. TP/SL are checked on
-closes, so real stop losses can fill worse. One trade per pool per rule.
+**Rules.** R1 launch momentum, R2 volume breakout, R3 dip buy, R4 hold 30 days (the headline). One trade per pool
+per rule; hourly candles; signals on closes, fills at the next candle that has trades.
 
-**Costs, shown next to every result.**
-- Pool fee per side (the pool's own fee, 0.25% if unknown) plus $0.05 per swap.
-- Slippage: constant-product price impact. A buy of $q pays mid × (1 + q/Q); a sale returns s·Q/(Q+s).
-  Q is half the estimated pool reserve.
-- Historical reserves are not available for 2025 pools, so reserve is estimated as **k × trailing-24h
-  volume**. k is the median reserve/volume ratio of brand-new pools at snapshot time. As volume dries up,
-  liquidity shrinks and exits get expensive, which is how dying pools behave.
+**Corrections (the waterfall).** Naive (survivors, no costs, on time) → + dead pools → + fees & slippage → + 1 h
+late = honest. Because the order matters, each bar's whisker shows its range over all 6 orders and the table gives
+Shapley shares (the average over orders). Dropping the top-5 or top 1% of trades is a **fragility check**,
+shown separately: it is not a correction.
 
-**Dead while held.** If a pool stops trading while a position is open, we exit at the last traded price minus
-fee and slippage computed at that moment. That is optimistic for rugs, so a secondary config books −100%.
+**Costs.** Pool fee per side plus $0.05 per swap. Slippage: constant-product impact with quote depth
+Q = k·V24/2, where k (reserve per $ of 24 h volume) depends on pool age (0–2 d, 2–7 d, 7–30 d, 30 d+), calibrated
+on today's pools of each age. Trades larger than Q at entry are excluded as not executable. Sensitivities:
+k at q25/q75, flat 0.25% fee, dead pools booked at −100%, returns relative to SOL.
 
-**Inference.** Survivor-bias gap = metric(survivors) − metric(all pools). 95% CIs come from 2,000 bootstrap
-resamples of pools, stratified by DEX group and paired across both universes.
+**Inference.** 95% CIs from 2,000 paired, stratified cluster-bootstrap resamples. Anything with n < 30 is "not
+estimable"; mean differences with n < 100 are "indicative".
 """)
-if cal:
-    st.markdown(f"**Calibration used:** k = {cal['k_reserve_per_24h_volume']:.3g} from {cal['n_pools']} young pools "
-                f"({cal.get('at', '')[:10]}).")
-if probe:
-    st.markdown(f"**Discovery-source check (prereg §2.3):** {probe.get('decision')}.")
+if cal and cal.get("buckets"):
+    st.markdown("**k by pool age (calibration)**")
+    st.dataframe(pd.DataFrame(cal["buckets"]).T[["n", "q25", "q50", "q75"]], width="stretch")
+for s in (h.get("statements") or {}).values():
+    st.markdown(f"- {s}")
 
 st.markdown("""
-**Limitations.** Reserve is a proxy, not observed liquidity. CLMM/DLMM pools are approximated as
-constant-product. Hourly bars hide intrabar moves. MEV and sandwich costs are not modelled. Coverage is
-whatever CoinGecko/GeckoTerminal indexes. k is calibrated on today's new pools, not 2025's. Results describe
-this cohort and these rules only.
+**Limitations.** Reserve is a proxy, not observed liquidity, and understates rug losses. CLMM/DLMM pools are
+treated as constant-product. Hourly bars hide intrabar moves; MEV is not modelled. Coverage is whatever
+CoinGecko indexes. Results describe one launch quarter and these rules only.
 
-**CoinGecko endpoints used:** `/onchain/pools/megafilter`, `/onchain/networks/solana/pools/multi/{addresses}`,
-`/onchain/networks/solana/pools/{address}/ohlcv/{hour|day}`, `/onchain/networks/solana/new_pools`,
-`/onchain/networks/solana/wallets/{address}/trades`.
+**CoinGecko endpoints used:** `/onchain/networks/solana/tokens/{wSOL}/trades/range`, `/onchain/pools/megafilter`,
+`/onchain/networks/solana/pools/multi/{addresses}`, `/onchain/networks/solana/pools/{address}/ohlcv/{hour|day}`,
+`/onchain/networks/solana/tokens/{wSOL}/pools`, `/onchain/networks/solana/wallets/{address}/trades`.
 """)
 prereg = config.ROOT / "notes" / "prereg.md"
 if prereg.exists():
     with st.expander("Full pre-registration (notes/prereg.md)"):
         st.markdown(prereg.read_text())
+provenance(data)
 
 attribution()
 risk_note()

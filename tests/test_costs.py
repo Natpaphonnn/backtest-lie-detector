@@ -65,3 +65,27 @@ def test_zero_volume_means_unsellable():
     cm = CostModel(k=2.0)
     s = execute_sell(1_000, 1.0, v24_usd=0.0, pool_fee_pct=0.25, cm=cm)
     assert s.usd == 0.0
+
+
+def test_age_buckets_and_k_by_age():
+    from graveyard.costs import age_bucket
+    assert [age_bucket(h) for h in (0, 47.9, 48, 167, 168, 719, 720, 5000)] == \
+        ["0-2d", "0-2d", "2-7d", "2-7d", "7-30d", "7-30d", "30d+", "30d+"]
+    cm = CostModel(k=1.0, k_by_age=(("0-2d", 0.01), ("2-7d", 0.1), ("7-30d", 0.5), ("30d+", 2.0)))
+    assert cm.k_at(10) == 0.01 and cm.k_at(100) == 0.1 and cm.k_at(1000) == 2.0 and cm.k_at(None) == 1.0
+    assert cm.quote_reserve(100_000, age_h=10) == pytest.approx(500.0)       # 0.01 * 100k / 2
+    assert cm.quote_reserve(100_000, age_h=1000) == pytest.approx(100_000.0)
+    # older pool, same volume -> deeper modelled liquidity -> cheaper round trip
+    young = execute_buy(500, 1.0, 100_000, 0.25, cm, age_h=10)
+    old = execute_buy(500, 1.0, 100_000, 0.25, cm, age_h=1000)
+    assert old.tokens > young.tokens
+
+
+def test_missing_bucket_falls_back_to_scalar_k():
+    cm = CostModel(k=0.7, k_by_age=(("30d+", 2.0),))
+    assert cm.k_at(5) == 0.7 and cm.k_at(800) == 2.0
+
+
+def test_flat_fee_override():
+    cm = CostModel(k=1e12, network_fee_usd=0.0, flat_fee_pct=0.25)
+    assert cm.fee_frac(1.0) == pytest.approx(0.0025) and cm.fee_frac(None) == pytest.approx(0.0025)

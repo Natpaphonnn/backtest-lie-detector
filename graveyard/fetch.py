@@ -125,6 +125,23 @@ class Fetcher:
                          {"addr": addr, "aggregate": aggregate, "start": start_s, "end": int(end.timestamp())})
         return out
 
+    def daily_activity(self, addr: str, end: pd.Timestamp | None = None, days: int = 30) -> dict:
+        """One call: daily candles up to `end` (None = now). Returns last trading day (newest candle; empty days
+        are skipped by the API) and USD volume of candles in [end - days, end)."""
+        before = int(end.timestamp()) if end is not None else None
+        try:
+            df = self._ohlcv_call(addr, "day", 1, before, days + 1)
+        except APIError as e:
+            if e.status == 404:
+                return {"last_trade_day": None, "vol_usd": 0.0, "found": False}
+            raise
+        end_s = int((end or pd.Timestamp.now(tz="UTC")).timestamp())
+        if df.empty:
+            return {"last_trade_day": None, "vol_usd": 0.0, "found": True}
+        win = df[(df["ts"] >= end_s - days * 86400) & (df["ts"] < end_s)]
+        return {"last_trade_day": pd.to_datetime(int(df["ts"].max()), unit="s", utc=True),
+                "vol_usd": float(win["volume_usd"].astype(float).sum()), "found": True}
+
     def last_trade_day(self, addr: str) -> pd.Timestamp | None:
         """Newest daily candle (empty days are skipped by the API) = last day with a swap."""
         try:

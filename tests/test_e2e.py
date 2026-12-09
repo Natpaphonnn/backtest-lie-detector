@@ -1,64 +1,123 @@
-"""End-to-end, network-free: fake API -> client (retry) -> cache -> eligibility -> survival -> calibration
--> all four rules -> survivor gap with bootstrap CIs."""
+"""End-to-end, network-free (SYNTHETIC fake API): client retry -> cache -> eligibility -> survival -> naive share ->
+k by age -> SOL reference -> all rules x sizes x lags x k -> waterfall / Shapley / grid / bracket -> public files."""
+import json
+
 import pandas as pd
 import pytest
 
 from graveyard.cache import Cache
 from graveyard.client import OnchainClient
-from graveyard.costs import CostModel
-from graveyard.engine import RULES, run_rule
 from graveyard.fetch import Fetcher
-from graveyard.pipeline import calibrate, eligible, survival
-from graveyard.stats import survivor_gap
-from graveyard.universe import DATA_DAYS_AFTER_LAUNCH, UniverseLog
+from graveyard.pipeline import discover_trades
 from tests.fixtures.fake_api import FakeSession
+from tests.fixtures.fake_pipeline import run_fake_pipeline
+
+N_ALIVE, N_DEAD, N_TINY = 36, 44, 3
 
 
-@pytest.fixture()
-def fetcher(tmp_path, monkeypatch):
+@pytest.fixture(scope="module")
+def run(tmp_path_factory):
+    tmp = tmp_path_factory.mktemp("e2e")
+    return run_fake_pipeline(tmp, n_boot=100, n_alive=N_ALIVE, n_dead=N_DEAD, n_tiny=N_TINY)
+
+
+def test_client_retries_429(tmp_path, monkeypatch):
     monkeypatch.setenv("COINGECKO_API_KEY", "")
     monkeypatch.setattr(OnchainClient, "_backoff", staticmethod(lambda attempt, retry_after: None))
-    sess = FakeSession(pd.Timestamp.now(tz="UTC"))
-    return Fetcher(client=OnchainClient(rpm=10_000, session=sess), cache=Cache(tmp_path / "cache")), sess
+    sess = FakeSession(pd.Timestamp.now(tz="UTC"), fail_first=True)
+    f = Fetcher(client=OnchainClient(rpm=10_000, session=sess), cache=Cache(tmp_path))
+    f.pools_multi(list(sess.pools)[:3])
+    assert len(sess.calls) == 2 and sess.calls[0] == sess.calls[1]
 
 
-def test_pipeline_end_to_end(fetcher):
-    f, sess = fetcher
-    # candidates as `discover` would produce them (megafilter rows)
-    cand = f.pools_multi(list(sess.pools))
-    assert len(sess.calls) == 2 and sess.calls[0] == sess.calls[1]   # first call got 429, same URL retried
-    cand["stratum"] = "pumpswap"
-    ulog = UniverseLog()
-    uni = eligible(f, cand, target=250, ulog=ulog)
-    log = ulog.frame()
-    assert (log["status"] == "low_launch_volume").sum() == 1           # the tiny pool is excluded
-    assert len(uni) == 7
+def test_universe_survival_and_naive_share(run):
+    uni, log = run["universe"], run["log"]
+    assert (log["status"] == "low_launch_volume").sum() == N_TINY
+    assert len(uni) == N_ALIVE + N_DEAD
+    assert uni["alive"].sum() == N_ALIVE and uni["alive_t90"].sum() >= N_ALIVE
+    assert not uni["missing"].any()
+    # fake megafilter returns alive cohort pools only (mimics D2)
+    assert uni.loc[uni.alive, "in_megafilter"].all() and not uni.loc[~uni.alive, "in_megafilter"].any()
+    snap = run["fetcher"].cache.read("snapshot", "S")
+    assert snap is not None and str(snap["snapshot_at"].iloc[0]) == str(uni["snapshot_at"].iloc[0])
 
-    uni = survival(f, uni)
-    assert uni["alive"].sum() == 4 and (~uni["alive"]).sum() == 3
 
-    cal = calibrate(f, max_pages=5, min_pools=10)
-    assert cal["k_reserve_per_24h_volume"] == pytest.approx(0.5)       # fake young pools: reserve = 0.5 x volume
-    cm = CostModel(k=cal["k_reserve_per_24h_volume"])
+def test_k_by_age_calibration(run):
+    b = run["calibration"]["buckets"]
+    assert [round(b[k]["q50"], 3) for k in ("0-2d", "2-7d", "7-30d", "30d+")] == [0.05, 0.2, 0.5, 1.0]
 
-    def load(pool):
-        t0 = pool["pool_created_at"]
-        return f.ohlcv_window(pool["pool_address"], t0.floor("h"), t0 + pd.Timedelta(days=DATA_DAYS_AFTER_LAUNCH))
 
-    n_calls = len(sess.calls)
-    all_trades = []
-    for rule in RULES.values():
-        tr = run_rule(uni, load, rule, cm, size_usd=500)
-        all_trades.append(tr)
-        if rule.id == "R4":
-            assert len(tr) == 7
-            dead = tr[~tr["alive"]]
-            assert set(dead["exit_reason"]) == {"died_while_held"}
-            assert (dead["ret_net"] < 0).all()
-        if not tr.empty:
-            g = survivor_gap(uni, tr, n_boot=200)
-            assert set(g["universe"]) == {"all", "survivors", "gap"}
-            assert g.attrs["n_all"] == len(tr)
-    assert len(sess.calls) == n_calls, "backtests must run from the cache only"
-    assert not f.cache.manifest().empty
-    assert "api-key" not in f.cache.manifest_path.read_text().lower()
+def test_backtests_use_cache_only_and_write_public_files(run):
+    res = run["results"]
+    for name in ("grid.parquet", "waterfall.parquet", "shapley.parquet", "bracket.parquet", "trades_public.parquet",
+                 "universe_public.parquet", "cohort.csv", "haircut.csv", "executability.csv", "headline.json",
+                 "run_meta.json", "survivor_gap_v1.parquet"):
+        assert (res / name).exists(), name
+    assert len(run["session"].calls) == run["calls_before_backtest"], "backtests must not call the API"
+    # no prices / candles in public files
+    tp = pd.read_parquet(res / "trades_public.parquet")
+    assert not {"entry_mid", "exit_mid", "tokens", "open", "close"} & set(tp.columns)
+    assert not {"reserve_usd", "now_reserve_usd", "vol30_now_usd"} & set(pd.read_csv(res / "cohort.csv").columns)
+
+
+def test_waterfall_and_attribution_consistent(run):
+    wf = pd.read_parquet(run["results"] / "waterfall.parquet")
+    p = wf[(wf.variant == "primary") & (wf.rule == "R4") & (wf.size_usd == 500.0)]
+    lv = p[p.kind == "level"].sort_values("step")
+    assert len(lv) == 4 and len(p[p.kind == "fragility"]) == 2
+    assert lv["estimable"].all()                                   # 36 survivors, 80 pools >= 30
+    honest_minus_naive = lv.estimate.iloc[-1] - lv.estimate.iloc[0]
+    sh = pd.read_parquet(run["results"] / "shapley.parquet")
+    s = sh[(sh.rule == "R4") & (sh.size_usd == 500.0) & (sh.variant == "primary")]
+    assert s.shapley_estimate.sum() == pytest.approx(honest_minus_naive)
+    assert {"primary", "alive_t90", "pool_bootstrap", "dead_exit_total_loss", "k_q25", "k_q75", "flat_fee_0.25",
+            "sol_relative"} <= set(wf.variant)
+    # dead pools make the hold baseline worse in this synthetic cohort
+    assert lv.delta_estimate.iloc[1] < 0
+
+
+def test_bracket_order_and_executability(run):
+    br = pd.read_parquet(run["results"] / "bracket.parquet")
+    r = br[(br.rule == "R4") & (br.size_usd == 500.0)].set_index("bound")["estimate"]
+    assert r["net_dead_minus_100"] <= r["net"] <= r["gross"]
+    ex = pd.read_csv(run["results"] / "executability.csv")
+    big = ex[(ex.rule == "R4") & (ex.size_usd == 5000.0)].iloc[0]
+    small = ex[(ex.rule == "R4") & (ex.size_usd == 100.0)].iloc[0]
+    assert big.not_executable_pools >= small.not_executable_pools
+
+
+def test_grid_has_fragility_and_indicative_flags(run):
+    g = pd.read_parquet(run["results"] / "grid.parquet")
+    assert set(g["drop"]) == {"0", "5", "1pct"}
+    assert {"mean", "hit", "median"} <= set(g.metric)
+    assert set(g.k_q) == {"q25", "q50", "q75"}
+    surv = g[(g.universe == "survivors") & g.estimable]
+    assert (surv.indicative == (surv.n < 100)).all()
+
+
+def test_headline_and_meta(run):
+    h = json.loads((run["results"] / "headline.json").read_text())
+    assert h["naive_share_alive"] == 1.0 and h["naive_share_dead"] == 0.0
+    assert "d1_data_informed" in h["statements"] and "ci_scope" in h["statements"]
+    m = run["meta"]
+    assert m["sol_reference_pool"].startswith("SolUsdcPool") and m["n_alive"] == N_ALIVE
+
+
+def test_discover_trades_keeps_only_young_cohort_pools(tmp_path, monkeypatch):
+    sess = FakeSession(pd.Timestamp.now(tz="UTC"), fail_first=False, n_alive=2, n_dead=2, n_tiny=0)
+    f = Fetcher(client=OnchainClient(rpm=10_000, session=sess), cache=Cache(tmp_path))
+    first_t0 = min(p["t0"] for p in sess.pools.values())
+    window = (first_t0 + pd.Timedelta(2, unit="h")).floor("min")
+    monkeypatch.setattr("graveyard.universe.sample_minutes", lambda n=200: [window])
+    cand = discover_trades(f, n_windows=1)
+    expected = {a for a, p in sess.pools.items() if window - pd.Timedelta(24, unit="h") <= p["t0"] <= window}
+    assert set(cand["pool_address"]) == expected and "OldPool" + "q" * 30 not in set(cand["pool_address"])
+    assert (cand["stratum"] == "pumpswap").all()
+
+
+def test_too_few_survivors_is_not_estimable(tmp_path):
+    r = run_fake_pipeline(tmp_path, n_boot=50, quick=True, n_alive=10, n_dead=40, n_tiny=0)
+    wf = pd.read_parquet(r["results"] / "waterfall.parquet")
+    p = wf[(wf.variant == "primary") & (wf.rule == "R4") & (wf.kind == "level")].sort_values("step")
+    assert not p.estimable.iloc[0] and pd.isna(p.estimate.iloc[0])   # survivors-only naive: n=10 < 30
+    assert p.estimable.iloc[1:].all()                                # full-cohort steps: n=50

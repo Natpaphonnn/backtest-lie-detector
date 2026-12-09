@@ -5,6 +5,7 @@ from graveyard import config
 from graveyard.client import APIError
 from graveyard.costs import CostModel
 from graveyard.fetch import Fetcher
+from graveyard.report import cost_model
 from graveyard.wallet import WALLET_DEAD_AFTER_DAYS, analyze_wallet, is_solana_address
 
 st.title("👛 Check a wallet")
@@ -21,8 +22,11 @@ elif addr:
     if not is_solana_address(addr):
         st.error("That doesn't look like a Solana address (base58, 32–44 characters).")
     else:
-        cal = load_results().get("calibration") or {}
-        cm = CostModel(k=cal.get("k_reserve_per_24h_volume", 1.0))
+        cal = load_results().get("calibration_age")
+        try:
+            cm = cost_model(cal, "q50") if cal else CostModel(k=1.0)
+        except ValueError:
+            cm = CostModel(k=1.0)
         try:
             with st.spinner("Fetching swaps and pool status…"):
                 res = analyze_wallet(Fetcher(), addr, cm, days=days)

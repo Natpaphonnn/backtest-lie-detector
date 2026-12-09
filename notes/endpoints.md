@@ -6,6 +6,7 @@ All requests — including 4xx/5xx — count toward the 500 RPM limit (docs: err
 
 | Use | Endpoint | Plan | Key facts from docs |
 |---|---|---|---|
+| SOL reference pool (§11.10b) | `GET /onchain/networks/solana/tokens/{wSOL}/pools?include=base_token,quote_token,dex` | all | "Top pools by token address" (docs: onchain-pools overview). Pick the SOL/USDC pool with the highest `reserve_in_usd`, then its hourly OHLCV. |
 | Cohort discovery | `GET /onchain/pools/megafilter?networks=solana&dexes=…&pool_created_hour_min/max=…&sort=pool_created_at_desc&page=N` | Analyst+ | 20/page; `dexes` only with a single network; age filter is **pool age in hours** relative to now. Docs are **silent on whether inactive/dead pools are returned** → must be tested empirically (see prereg §2.3). |
 | Pool metadata + current state | `GET /onchain/networks/solana/pools/multi/{addrs}?include=base_token,quote_token,dex` | all (50 addrs/call on Analyst) | `pool_created_at`, `reserve_in_usd`, `pool_fee_percentage`, `volume_usd.h24`, `launchpad_details` (bonding curves). Unknown addresses silently ignored. **No `last_trade_timestamp`.** |
 | Price history | `GET /onchain/networks/solana/pools/{addr}/ohlcv/{day|hour|minute}?aggregate=&before_timestamp=&limit=≤1000&currency=usd` | Analyst: Sep 2021→now | Max 6-month range per call; page back with `before_timestamp = oldest-1`. Empty intervals skipped unless `include_empty_intervals=true`. Row = `[ts, o, h, l, c, volume_usd]`. |

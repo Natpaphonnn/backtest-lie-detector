@@ -131,3 +131,31 @@ def test_metrics_and_gap_sign():
     gap = g[(g.metric == "mean_ret") & (g.universe == "gap")].iloc[0]
     assert gap["estimate"] == pytest.approx(0.2 / 3 - (-2.5 / 6))
     assert gap["ci_low"] <= gap["estimate"] <= gap["ci_high"]
+
+
+def test_one_bar_lag_shifts_entry_and_exit_fills():
+    o = bars([1.0, 1.3, 1.5, 2.0, 3.1, 3.5, 3.6, 3.7])
+    t0 = backtest_pool(pool(), o, RULES["R1"], NOFEE, lag_bars=0)
+    t1 = backtest_pool(pool(), o, RULES["R1"], NOFEE, lag_bars=1)
+    assert t1["entry_ts"] - t0["entry_ts"] == pd.Timedelta(hours=1)
+    assert t1["entry_mid"] == pytest.approx(1.5)            # open of candle 3 instead of candle 2
+    assert t1["signal_ts"] == t0["signal_ts"]               # signal unchanged, only execution delayed
+    # TP triggers on close of candle 4 (3.1 >= 2*1.5? no: 3.1 >= 3.0 yes) -> fill one bar later than lag 0 would
+    assert t1["exit_reason"] == "tp"
+    assert t1["exit_ts"] == pd.Timestamp(BASE + 6 * H, unit="s", tz="UTC")
+    assert t1["exit_trigger_ts"] == pd.Timestamp(BASE + 5 * H, unit="s", tz="UTC")
+
+
+def test_lag_with_no_later_trade_skips_entry():
+    o = bars([1.0, 1.3, 1.5])  # R1 signal at T_d = candle 2; lag 1 needs candle >= 3 -> none
+    assert backtest_pool(pool(), o, RULES["R1"], NOFEE, lag_bars=1) is None
+
+
+def test_executable_flag_uses_entry_reserve_and_pool_age():
+    o = bars([1.0] * 10, vol=1_000.0)                       # V24 at entry (2 candles) = $2,000
+    cm = CostModel(k=1.0, k_by_age=(("0-2d", 1.0),))       # Q = 1.0 * 2000 / 2 = $1,000
+    small = backtest_pool(pool(), o, RULES["R4"], cm, size_usd=500)
+    big = backtest_pool(pool(), o, RULES["R4"], cm, size_usd=5_000)
+    assert small["executable"] and not big["executable"]
+    assert small["q_entry_usd"] == pytest.approx(1_000.0)
+    assert small["age_entry_h"] == pytest.approx((BASE + 2 * H - T0.timestamp()) / H)

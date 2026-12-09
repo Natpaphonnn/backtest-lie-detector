@@ -13,6 +13,10 @@ import pandas as pd
 
 H = 3600
 WSOL = "So11111111111111111111111111111111111111112"
+USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+SOL_POOL = "SolUsdcPool" + "z" * 30
+# reserve / 24h volume of the fake megafilter pools per age bucket (k by age, prereg §11.2)
+BUCKET_RATIO = {0: 0.05, 48: 0.2, 168: 0.5, 720: 1.0}
 
 
 class FakeResponse:
@@ -26,13 +30,13 @@ class FakeResponse:
         return self._payload
 
 
-def make_pools(now: pd.Timestamp, seed: int = 7) -> list[dict]:
-    """8 pumpswap pools created in May 2025: 4 survivors, 3 dead (rugged / faded), 1 ineligible (tiny launch)."""
+def make_pools(now: pd.Timestamp, seed: int = 7, n_alive: int = 4, n_dead: int = 3, n_tiny: int = 1) -> list[dict]:
+    """Pumpswap pools created in May 2025: survivors, dead (rugged / faded) and ineligible (tiny launch)."""
     rng = np.random.default_rng(seed)
     pools = []
     t_base = pd.Timestamp("2025-05-03T14:10:00Z")
-    for i in range(8):
-        kind = "alive" if i < 4 else ("dead" if i < 7 else "tiny")
+    for i in range(n_alive + n_dead + n_tiny):
+        kind = "alive" if i < n_alive else ("dead" if i < n_alive + n_dead else "tiny")
         t0 = t_base + pd.Timedelta(hours=i)
         n = 37 * 24 if kind != "dead" else int(rng.integers(20, 200))
         drift = 0.004 if kind == "alive" else -0.03
@@ -40,7 +44,7 @@ def make_pools(now: pd.Timestamp, seed: int = 7) -> list[dict]:
         if kind == "dead":
             price[-3:] *= [0.3, 0.1, 0.02]  # rug at the end
         vol = rng.uniform(2_000, 40_000, n) if kind != "tiny" else rng.uniform(1, 20, n)
-        pools.append({"address": f"Pool{i:02d}" + "x" * 30, "kind": kind, "t0": t0,
+        pools.append({"address": f"Pool{i:03d}" + "x" * 30, "kind": kind, "t0": t0,
                       "price": price, "vol": vol,
                       "last_trade": (now - pd.Timedelta(days=1)) if kind == "alive" else t0 + pd.Timedelta(hours=n)})
     return pools
@@ -59,9 +63,9 @@ def _pool_json(p: dict, now: pd.Timestamp) -> dict:
 
 
 class FakeSession:
-    def __init__(self, now: pd.Timestamp, fail_first: bool = True):
+    def __init__(self, now: pd.Timestamp, fail_first: bool = True, **pool_counts):
         self.now = now
-        self.pools = {p["address"]: p for p in make_pools(now)}
+        self.pools = {p["address"]: p for p in make_pools(now, **pool_counts)}
         self.calls: list[str] = []
         self._fail_first = fail_first
 
@@ -74,13 +78,18 @@ class FakeSession:
         if m := re.search(r"/pools/multi/([^/?]+)$", url):
             items = [_pool_json(self.pools[a], self.now) for a in m.group(1).split(",") if a in self.pools]
             return FakeResponse(200, {"data": items})
-        if m := re.search(r"/pools/([^/]+)/ohlcv/(hour|day)$", url):
+        if (m := re.search(r"/pools/([^/]+)/ohlcv/(hour|day)$", url)) and m.group(1) != SOL_POOL:
             p = self.pools.get(m.group(1))
             if p is None:
                 return FakeResponse(404, {"errors": [{"status": "404"}]})
             if m.group(2) == "day":
-                d = int(p["last_trade"].floor("D").timestamp())
-                return FakeResponse(200, {"data": {"attributes": {"ohlcv_list": [[d, 1, 1, 1, 1, 100.0]]}}})
+                # alive pools: $5k/day every day up to last_trade; dead pools: trading days only until last_trade
+                first = p["t0"].floor("D")
+                days = pd.date_range(first, p["last_trade"].floor("D"), freq="D")
+                before = int(params.get("before_timestamp") or 2**62)
+                lim = int(params.get("limit", 100))
+                rows = [[int(d.timestamp()), 1, 1, 1, 1, 5_000.0] for d in days if int(d.timestamp()) <= before]
+                return FakeResponse(200, {"data": {"attributes": {"ohlcv_list": rows[-lim:][::-1]}}})
             start = int(p["t0"].floor("h").timestamp())
             ts = start + H * np.arange(len(p["price"]))
             before = int(params.get("before_timestamp") or 2**62)
@@ -91,6 +100,51 @@ class FakeSession:
                 prev = c
             rows = [r for r in rows if r[0] <= before][-limit:][::-1]  # API returns newest first
             return FakeResponse(200, {"data": {"attributes": {"ohlcv_list": rows}}})
+        if url.endswith("/pools/megafilter"):
+            page = int(params.get("page", 1))
+            amin = float(params.get("pool_created_hour_min", 0))
+            if amin > 5_000:  # a cohort-hour lookup: like D2, megafilter returns the alive pools only
+                lo = self.now - pd.Timedelta(float(params["pool_created_hour_max"]), unit="h")
+                hi = self.now - pd.Timedelta(amin, unit="h")
+                items = [_pool_json(p, self.now) for p in self.pools.values()
+                         if p["kind"] == "alive" and lo <= p["t0"] <= hi]
+                return FakeResponse(200, {"data": items if page == 1 else []})
+            if page > 2:
+                return FakeResponse(200, {"data": []})
+            ratio = BUCKET_RATIO[int(amin)]
+            items = []
+            for j in range(20):
+                vol = 10_000.0 * (1 + j)
+                items.append({"id": f"solana_Mf{int(amin)}_{page}_{j}", "type": "pool",
+                              "attributes": {"address": f"Mf{int(amin)}_{page}_{j}",
+                                             "pool_created_at": (self.now - pd.Timedelta(amin + 1, unit="h")).isoformat(),
+                                             "reserve_in_usd": str(ratio * vol), "volume_usd": {"h24": str(vol)}},
+                              "relationships": {"dex": {"data": {"id": "pumpswap"}},
+                                                "base_token": {"data": {"id": f"solana_M{page}{j}"}},
+                                                "quote_token": {"data": {"id": f"solana_{WSOL}"}}}})
+            return FakeResponse(200, {"data": items})
+        if url.endswith(f"/tokens/{WSOL}/pools"):
+            item = {"id": f"solana_{SOL_POOL}", "type": "pool",
+                    "attributes": {"address": SOL_POOL, "pool_created_at": "2021-01-01T00:00:00Z",
+                                   "reserve_in_usd": "50000000", "volume_usd": {"h24": "90000000"}},
+                    "relationships": {"dex": {"data": {"id": "raydium"}},
+                                      "base_token": {"data": {"id": f"solana_{WSOL}"}},
+                                      "quote_token": {"data": {"id": f"solana_{USDC}"}}}}
+            return FakeResponse(200, {"data": [item]})
+        if f"/pools/{SOL_POOL}/ohlcv/hour" in url:
+            start = int(pd.Timestamp("2025-04-01", tz="UTC").timestamp())
+            ts = start + H * np.arange(24 * 140)
+            px = 150 + 20 * np.sin(np.arange(len(ts)) / 200)
+            before = int(params.get("before_timestamp") or 2**62)
+            limit = int(params.get("limit", 100))
+            rows = [[int(t), float(v), float(v) + 1, float(v) - 1, float(v), 1e6] for t, v in zip(ts, px) if t <= before]
+            return FakeResponse(200, {"data": {"attributes": {"ohlcv_list": rows[-limit:][::-1]}}})
+        if "/trades/range" in url:
+            t = pd.Timestamp(params["from"], tz="UTC")
+            items = [{"attributes": {"pool_address": p["address"], "pool_dex": "pumpswap"}}
+                     for p in self.pools.values() if t - pd.Timedelta(24, unit="h") <= p["t0"] <= t]
+            items.append({"attributes": {"pool_address": "OldPool" + "q" * 30, "pool_dex": "pumpswap"}})
+            return FakeResponse(200, {"data": items, "meta": {"next_cursor": None}})
         if url.endswith("/new_pools"):
             page = int(params.get("page", 1))
             if page > 2:

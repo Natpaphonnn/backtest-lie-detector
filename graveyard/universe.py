@@ -44,6 +44,20 @@ def sample_hours(stratum: str, n: int = HOURS_PER_STRATUM, seed: int = SEED) -> 
     return sorted(hours[i] for i in idx)
 
 
+FALLBACK_B_WINDOWS = 200
+FALLBACK_B_SEED_STREAM = [SEED, 2]
+FALLBACK_B_PAGES = 2
+YOUNG_MAX_AGE = pd.Timedelta(24, unit="h")
+
+
+def sample_minutes(n: int = FALLBACK_B_WINDOWS) -> list[pd.Timestamp]:
+    """Prereg §9 D2: one-minute windows drawn uniformly without replacement from the cohort."""
+    n_min = int((COHORT_END - COHORT_START).total_seconds() // 60)
+    rng = np.random.default_rng(FALLBACK_B_SEED_STREAM)
+    idx = rng.choice(n_min, size=min(n, n_min), replace=False)
+    return sorted(COHORT_START + pd.Timedelta(int(m), unit="min") for m in idx)
+
+
 def age_band_hours(window_start: pd.Timestamp, now: pd.Timestamp, pad_h: float = 1.0) -> tuple[float, float]:
     """Megafilter's pool_created_hour_min/max are ages in hours relative to now."""
     end = window_start + pd.Timedelta(hours=1)
@@ -82,6 +96,17 @@ def label_alive(last_trade_day: pd.Timestamp | None, reserve_usd: float | None, 
     return bool(recent and reserve_usd >= ALIVE_MIN_RESERVE_USD)
 
 
+ALIVE_MIN_VOL30_USD = 1_000.0  # prereg §9 D1
+T90_DAYS = 90                  # prereg §10.5
+
+
+def label_alive_vol(vol30_usd: float | None, reserve_usd: float | None) -> bool:
+    """Primary rule after prereg §9 D1: >= $1k USD volume in the 30 days before snapshot AND reserve >= $1k."""
+    if vol30_usd is None or reserve_usd is None or pd.isna(vol30_usd) or pd.isna(reserve_usd):
+        return False
+    return bool(vol30_usd >= ALIVE_MIN_VOL30_USD and reserve_usd >= ALIVE_MIN_RESERVE_USD)
+
+
 def calibrate_k(young: pd.DataFrame) -> float:
     """k = median(reserve / 24h volume) over young in-scope pools with positive volume (prereg §5)."""
     d = young[(young["volume_h24_usd"] > 0) & (young["reserve_usd"] > 0)]
@@ -89,6 +114,13 @@ def calibrate_k(young: pd.DataFrame) -> float:
     if d.empty:
         raise ValueError("no young pools to calibrate k")
     return float((d["reserve_usd"] / d["volume_h24_usd"]).median())
+
+
+def k_quartiles(young: pd.DataFrame) -> dict:
+    """q25 / q50 / q75 of reserve / 24h volume (prereg §10.3 sensitivity)."""
+    d = young[(young["volume_h24_usd"] > 0) & (young["reserve_usd"] > 0) & young["dex"].isin(DEX_TO_STRATUM)]
+    r = d["reserve_usd"] / d["volume_h24_usd"]
+    return {"q25": float(r.quantile(0.25)), "q50": float(r.median()), "q75": float(r.quantile(0.75))}
 
 
 @dataclass

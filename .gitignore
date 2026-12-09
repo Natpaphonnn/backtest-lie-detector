@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# data cache (large) — only small curated results are committed
+data/cache/
+data/raw/
+*.parquet
+!tests/fixtures/*.parquet
+!data/results/*.parquet
+
+.DS_Store
+
+# private working notes
+notes/AGENT_PROMPT_*.md

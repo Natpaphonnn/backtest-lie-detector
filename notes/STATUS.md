@@ -88,11 +88,12 @@ None yet. No real cohort data has been pulled and no backtest has been run.
 | Stage | Windows (cum.) | Truncated windows | Resolved pools | Candidates | Eligible (cum.) | N v2.2 k | N v2.3 k | Build calls (cum.) |
 |---|---|---|---|---|---|---|---|---|
 | 1 | 200 | 200 | 13,790 | 6,620 | 6,393 (pumpswap 3,952, raydium 2,253, meteora 182, orca 6) | 42 | 42 | 13,860 |
+| 2 | 400 | 200 | 9,485 | 5,852 | 12,037 (pumpswap 7,352, raydium 4,320, meteora 357, orca 8) | 76 | 76 | 25,946 (+882 external) |
 
 - Every stage-1 window hit the 600-trade read limit (2 × 300 per window), so inclusion within a window is
   approximate everywhere, not only in rare cases. This is pre-registered as reported-not-fixed; flagged for R4.
-- N is limited by survivors (42 provisional survivors, all executable under either k). The pull continued into
-  stage 2. Under §13.5 the first recount that counts is at the end of stage 2.
+- N is limited by survivors (42 provisional survivors, all executable under either k). Stage-2 boundary (the first that counts
+  under §13.5): N = 76 under both k → the pull continues into stage 3, as the running process also decided.
 
 ### API calls used so far (9 Dec ~06:35 UTC)
 ~21.5k of the 250k Trading budget: ~2.8k before session 3, 17,788 in the staged pull (calibration v2.2

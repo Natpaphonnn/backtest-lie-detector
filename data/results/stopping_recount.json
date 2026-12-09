@@ -8,11 +8,20 @@
       "N_current_k": 42,
       "k_current": "v2.3",
       "stop_now": false
+    },
+    {
+      "stage": 2,
+      "windows_cum": 400,
+      "N_logged": 76,
+      "k_logged": "v2.2",
+      "N_current_k": 76,
+      "k_current": "v2.3",
+      "stop_now": false
     }
   ],
   "target": 100,
   "calls_for_recount": 0,
-  "build_calls_incl_external": 18670,
+  "build_calls_incl_external": 26828,
   "pull_stopped": null,
   "rule": "prereg \u00a713.5"
 }

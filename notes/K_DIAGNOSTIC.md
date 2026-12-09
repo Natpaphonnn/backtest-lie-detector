@@ -73,8 +73,10 @@ volume since launch, which is smallest for the youngest pools.
 | Stage | Windows (cum.) | Eligible (cum.) | Provisional survivors | N under v2.2 k (logged) | N under v2.3 k (recount) |
 |---|---|---|---|---|---|
 | 1 | 200 | 6,393 | 42 | 42 | 42 |
+| 2 | 400 | 12,037 | – | 76 | 76 (first recount that counts) |
 
 At stage 1, N does not depend on k: every provisional survivor's $500 R4 entry is executable under either k, so
 N is limited by the number of survivors (42 of 6,393 eligible, 0.66%). Under §13.5 the first recount that counts
-is at the end of stage 2, the first boundary after the v2.3 calibration finished. The stage-1 recount above is
-for information only. The recount used 0 API calls (cached candles only).
+is at the end of stage 2, the first boundary after the v2.3 calibration finished. The stage-1 recount is for
+information only. At stage 2 the counts agree (76 < 100), so the pull continues, exactly as the running process
+decided. The recount used 0 API calls (cached candles only).

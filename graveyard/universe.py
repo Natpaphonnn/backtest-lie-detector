@@ -32,7 +32,7 @@ QUOTE_TOKENS = {WSOL, USDC, USDT}
 
 def decision_time(t0: pd.Timestamp) -> pd.Timestamp:
     """T_d = floor_hour(t0) + 2h: first time a rule may act."""
-    return t0.floor("h") + pd.Timedelta(hours=2)
+    return pd.Timestamp(t0).floor("h") + pd.Timedelta(2, unit="h")
 
 
 def sample_hours(stratum: str, n: int = HOURS_PER_STRATUM, seed: int = SEED) -> list[pd.Timestamp]:

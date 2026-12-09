@@ -1,0 +1,170 @@
+"""Backtest engine (prereg §5–§6). One trade per pool per rule, hourly bars.
+
+Timing conventions (no look-ahead):
+- Candle j covers [ts_j, ts_j + 1h). Its close is known at ts_j + 1h.
+- Signals use closes; fills happen at the open of the next available candle (ts >= signal time).
+- TP/SL are checked on closes; their fill is at the next candle's open.
+- Time exits fill at the open of the first candle with ts >= exit time.
+- If no later candle exists (pool stopped trading), exit at close of the last candle L with fee+slippage at L
+  ("dead while held"); variant `dead_exit="total_loss"` books -100% when the pool is dead at snapshot.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Callable
+
+import numpy as np
+import pandas as pd
+
+from .costs import CostModel, execute_buy, execute_sell
+from .universe import decision_time
+
+H = 3600
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    name: str
+    description: str
+    tp: float | None                  # +1.0 = +100%
+    sl: float | None                  # -0.5 = -50%
+    hold_hours: float | None          # time exit after entry; None -> use exit_at_days_after_launch
+    exit_at_days_after_launch: float | None = None
+    params: dict = field(default_factory=dict)
+
+
+# Pre-registered defaults (notes/prereg.md §6). The app may vary params; prereg results use these.
+RULES: dict[str, Rule] = {
+    "R1": Rule("R1", "Launch momentum", "At T_d, buy if last close >= 1.25x first open.",
+               tp=1.0, sl=-0.5, hold_hours=72, params={"min_launch_gain": 0.25}),
+    "R2": Rule("R2", "Volume breakout", "First close in [T_d, t0+7d] with trailing-24h volume >= $100k.",
+               tp=0.5, sl=-0.3, hold_hours=24 * 7, params={"min_v24_usd": 100_000.0, "window_days": 7}),
+    "R3": Rule("R3", "Dip buy", "First close in [T_d, t0+7d] at <= 0.4x running max high since launch.",
+               tp=0.5, sl=-0.4, hold_hours=48, params={"max_frac_of_peak": 0.4, "window_days": 7}),
+    "R4": Rule("R4", "Hold baseline", "Buy at T_d unconditionally, sell at t0+30d.",
+               tp=None, sl=None, hold_hours=None, exit_at_days_after_launch=30),
+}
+
+
+def with_params(rule: Rule, **changes) -> Rule:
+    """Copy of a rule with top-level fields or params overridden (used by the strategy builder)."""
+    d = asdict(rule)
+    p = dict(d.pop("params"))
+    for k, v in changes.items():
+        if k in d:
+            d[k] = v
+        else:
+            p[k] = v
+    return Rule(**d, params=p)
+
+
+def _v24_before(ts: np.ndarray, vol_cum: np.ndarray, t: int) -> float:
+    """USD volume of candles starting in [t-24h, t)."""
+    hi = np.searchsorted(ts, t, side="left")
+    lo = np.searchsorted(ts, t - 24 * H, side="left")
+    return float(vol_cum[hi] - vol_cum[lo])
+
+
+def _signal_time(rule: Rule, ts, o, h, c, vol_cum, t0s: int, tds: int) -> int | None:
+    """Return the time (unix s) at which the entry signal is known, or None."""
+    before = ts < tds
+    if rule.id == "R4" or rule.params.get("kind") == "hold":
+        return tds if ts.size else None
+    if rule.id == "R1":
+        if not before.any():
+            return None
+        first_open, last_close = o[0], c[before][-1]
+        return tds if last_close >= (1 + rule.params["min_launch_gain"]) * first_open else None
+    win_end = t0s + int(rule.params.get("window_days", 7) * 86400)
+    close_t = ts + H
+    idx = np.where((close_t >= tds) & (close_t <= win_end))[0]
+    if rule.id == "R2":
+        for j in idx:
+            if _v24_before(ts, vol_cum, int(close_t[j])) >= rule.params["min_v24_usd"]:
+                return int(close_t[j])
+        return None
+    if rule.id == "R3":
+        runmax = np.maximum.accumulate(h)
+        for j in idx:
+            if c[j] <= rule.params["max_frac_of_peak"] * runmax[j]:
+                return int(close_t[j])
+        return None
+    raise ValueError(f"unknown rule {rule.id}")
+
+
+def backtest_pool(pool: dict, ohlcv: pd.DataFrame, rule: Rule, cm: CostModel, size_usd: float = 500.0,
+                  dead_exit: str = "last_price") -> dict | None:
+    """Run one rule on one pool. Returns a trade record, or None if the rule never entered."""
+    if ohlcv is None or ohlcv.empty:
+        return None
+    df = ohlcv.sort_values("ts")
+    ts = df["ts"].to_numpy(dtype="int64")
+    o, h, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "close"))
+    vol_cum = np.concatenate([[0.0], np.cumsum(df["volume_usd"].to_numpy(float))])
+    t0 = pd.Timestamp(pool["pool_created_at"])
+    t0s, tds = int(t0.timestamp()), int(decision_time(t0).timestamp())
+    fee_pct = pool.get("pool_fee_pct")
+
+    sig_t = _signal_time(rule, ts, o, h, c, vol_cum, t0s, tds)
+    if sig_t is None:
+        return None
+    f = int(np.searchsorted(ts, sig_t, side="left"))
+    if f >= len(ts):
+        return None  # signal but pool never traded again -> no entry possible
+    entry_mid = o[f]
+    if not entry_mid > 0:
+        return None
+    buy = execute_buy(size_usd, entry_mid, _v24_before(ts, vol_cum, int(ts[f])), fee_pct, cm)
+
+    if rule.exit_at_days_after_launch is not None:
+        exit_time = t0s + int(rule.exit_at_days_after_launch * 86400)
+    else:
+        exit_time = int(ts[f]) + int(rule.hold_hours * H)
+
+    exit_idx, exit_reason, exit_at_open = None, None, True
+    for j in range(f, len(ts)):
+        if j > f and ts[j] >= exit_time:
+            exit_idx, exit_reason = j, "time"
+            break
+        ret = c[j] / entry_mid - 1
+        hit = ("tp" if rule.tp is not None and ret >= rule.tp else
+               "sl" if rule.sl is not None and ret <= rule.sl else None)
+        if hit:
+            if j + 1 < len(ts):
+                exit_idx, exit_reason = j + 1, hit
+            else:
+                exit_idx, exit_reason, exit_at_open = j, hit + "_no_next_trade", False
+            break
+    if exit_idx is None:  # ran out of candles while holding
+        exit_idx, exit_at_open = len(ts) - 1, False
+        exit_reason = "died_while_held" if not pool.get("alive", True) else "no_trades_in_window"
+
+    if exit_at_open:
+        exit_mid, fill_t = o[exit_idx], int(ts[exit_idx])
+    else:
+        exit_mid, fill_t = c[exit_idx], int(ts[exit_idx]) + H
+    sell = execute_sell(buy.tokens, exit_mid, _v24_before(ts, vol_cum, fill_t), fee_pct, cm)
+    proceeds = sell.usd
+    # Pessimistic variant: a pool that is dead at snapshot and had no later trade to exit into -> -100%.
+    if dead_exit == "total_loss" and not exit_at_open and not pool.get("alive", True):
+        proceeds = 0.0
+
+    return {
+        "pool_address": pool["pool_address"], "stratum": pool.get("stratum"), "alive": bool(pool.get("alive", True)),
+        "rule": rule.id, "entry_ts": pd.to_datetime(int(ts[f]), unit="s", utc=True), "entry_mid": entry_mid,
+        "exit_ts": pd.to_datetime(fill_t, unit="s", utc=True), "exit_mid": exit_mid, "exit_reason": exit_reason,
+        "size_usd": size_usd, "proceeds_usd": proceeds,
+        "ret_net": proceeds / size_usd - 1.0, "ret_gross": exit_mid / entry_mid - 1.0,
+        "fee_usd": buy.fee_usd + sell.fee_usd, "slippage_usd": buy.slippage_usd + sell.slippage_usd,
+    }
+
+
+def run_rule(universe: pd.DataFrame, load_ohlcv: Callable[[dict], pd.DataFrame], rule: Rule, cm: CostModel,
+             size_usd: float = 500.0, dead_exit: str = "last_price") -> pd.DataFrame:
+    rows = []
+    for pool in universe.to_dict("records"):
+        tr = backtest_pool(pool, load_ohlcv(pool), rule, cm, size_usd, dead_exit)
+        if tr is not None:
+            rows.append(tr)
+    return pd.DataFrame(rows)

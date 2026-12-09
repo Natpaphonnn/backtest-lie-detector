@@ -260,3 +260,116 @@ bootstrap resample, so the CIs are paired.
 
 **11.12 Call budget.** This project uses ≤ 250k CoinGecko calls and ≤ 200 RPM (the key is shared). Calls used are
 logged in notes/STATUS.md.
+
+---
+
+## 12. Amendment v2.2 — 9 Dec 2026 (FABLE R3 review)
+Written and tagged `prereg-v2.2` **before the full pull and before any real backtest**. Real data touched so far:
+the §2.3 probes (D1, D2) and the 15-pool dev sample of §11 (no backtest run on it). Where this section conflicts
+with §2, §5, §10 or §11, this section governs. Earlier text unchanged.
+
+### 12A. Before the full pull (these decide what data is fetched)
+
+**12.1 Discovery uses pre-entry trades only.** A pool found in window t (a one-minute window of wSOL trades) is kept
+only if the discovering trade is before its own decision time T_d: t0 ≤ t + 1 min **and t < T_d(t0)**. Windows are
+whole minutes and T_d is on the hour, so this is the same as "every trade in the window is before T_d". This
+replaces the "created within 24 h before the window" rule of §9 D2. Inclusion then depends only on pre-entry
+activity, the same information set as eligibility. A pool seen in several windows belongs to the **earliest
+qualifying** window among all windows drawn; cluster = (stratum, that window).
+
+**12.2 No per-stratum cap; staged stopping rule.** The 250-per-stratum cap of §2.2 is removed: every discovered
+candidate is processed (eligibility checked).
+- Stage 1 is the 200 windows of D2 (`sample_minutes(200)`, seed stream [20261209, 2]). Later stages draw 200 more
+  windows each from the same cohort minutes, excluding windows already drawn: a fixed permutation of the remaining
+  minutes from seed stream [20261209, 3], taken in order, 200 per stage.
+- After each stage, count **N = eligible primary (D1) survivors with an R4 trade at both lags (0 and 1 h) that is
+  executable at $500** (§11.7 with the k of §12.5, q50). The count uses labels and entry-time fields only. For this
+  count only, D1 labels are taken provisionally for the stage's new eligible pools; these provisional labels are
+  never used in any analysis. **No return is computed or viewed between stages; run_backtests.py is not run.**
+- If N < 100, draw the next 200 windows and repeat.
+- **Stop at the first stage where N ≥ 100, or at 1,400 windows, or at 120k universe-building calls, whichever
+  comes first.** Universe-building calls = discovery (trades/range), pools/multi, eligibility OHLCV and the
+  provisional labels; the cap is checked at the end of each stage, so the last stage can overshoot by at most one
+  stage. Calls made after the stop (labels at S, §12.4 minute candles, §11.10 megafilter lookups and SOL reference)
+  are logged separately. All calls stay within the 250k budget of §11.12.
+
+**12.3 Which naive (survivor) universe leads, fixed now and applied mechanically at the stop.** n = survivors in
+the headline rule × size waterfall (after §11.7 and §12.10).
+
+| Order | Naive universe | Use it if |
+|---|---|---|
+| 1 | Alive today (D1) | n ≥ 30; labelled "indicative" below 100 |
+| 2 | Returned by megafilter today (§11.10a made into a universe) | D1 has n < 30 and this has ≥ 30 |
+| 3 | Alive at t0 + 90 d | Both above have n < 30 and this has ≥ 30 |
+| 4 | None: the two fallback headline numbers of §10.7 | All three have n < 30 |
+
+The other definitions are reported as secondaries. Median and hit-rate gaps sit beside the mean gap (§11.5).
+
+**12.4 Estimand; size-bias secondaries.** The primary estimand is stated as **"young Solana pools weighted by their
+early (pre-entry) trading activity"**, i.e. pools as a trader meets them on the tape, not "all launches".
+Survivors are probably more active early, so the survivor share is likely overstated relative to all launches.
+Pre-stated secondaries:
+1. **Inverse-probability weights** w = 1 / min(1, m · A / M), with A = number of minutes with a trade before T_d
+   (from one minute-OHLCV call per eligible pool over [t0, T_d)), m = number of windows drawn in total,
+   M = 131,040; weights capped at their 99th percentile. Reported as a weighted version of the headline waterfall
+   levels and gap (no fragility bars).
+2. **Gap by tercile of pre-T_d volume** (the eligibility volume of §2.4).
+The minute candles for the weights are pulled with the full pull.
+
+**12.5 k by finer age buckets; thin-bucket merge.** Replaces the buckets of §11.2 (method unchanged otherwise):
+**0–6 h, 6–24 h, 24–48 h, 2–7 d, 7–30 d, 30 d+.** For pools under 24 h old, megafilter's 24 h volume is volume since
+launch, the same quantity the engine uses at entry, so calibration and use match. **Thin bucket:** fewer than 50
+pools with positive volume after 50 pages → merge with the next older bucket (k quantiles computed on the union and
+used for both); repeat while still thin. If the oldest bucket (or group) is thin, merge downward. Merges are recorded
+in calibration_age.json and on the method page.
+
+**12.6 Scope note.** Only pools with wSOL on one side can be found through wSOL trades, so the cohort is
+**wSOL-quoted in practice**; USDC- and USDT-quoted pools (in the v1 scope) number zero by design, and this is
+stated. Only 600 trades per minute are read (2 pages × 300); if a minute holds more, which trades are returned is
+not documented, so inclusion probabilities are approximate. The number of windows that hit the 600 limit is logged
+and reported.
+
+**12.7 Snapshot.** Snapshot S = **the end time of the last sampling stage** (replaces the date in §11.8). All alive
+labels (D1, v1 literal, the §12.8 thresholds; t0 + 90 d is fixed by date) are taken **in one pass at S**, not stage
+by stage. Once S is set, the code refuses to relabel.
+
+### 12B. Before the first backtest
+
+**12.8 D1 sensitivity and disclosure.** Pre-stated alternative thresholds **$100 / $1,000 / $10,000 on both
+30-day volume and reserve**, each reported with its survivor count and the R4 gap, next to the v1 literal rule.
+Stated weakness: `reserve_in_usd` for a pool with no trades is valued at a stale price, so the reserve leg alone
+means little; the volume leg does the work. Disclosure wording (method page):
+> "Alive" means at least $1,000 traded in the 30 days before the snapshot and at least $1,000 of reserves. The first
+> written rule was "any trade in the last 30 days". Before any backtest was run, a data check showed that rule counts
+> abandoned pools as alive, because bots still send trades of a few cents to them. We changed the rule on 9 Dec 2026,
+> recorded the change in the pre-registration (D1), and show results under the original rule and under stricter and
+> looser thresholds below. No strategy result had been seen when the rule changed.
+
+Tooltip on the survivor count: "Alive = ≥ $1k volume in the last 30 days and ≥ $1k reserves. Rule revised once
+before any backtest; see Method."
+
+**12.9 Headline size.** The not-executable share (§11.7) is shown per rule and size beside every waterfall. **If more
+than 50% of R4 trades are not executable at $500, the headline size drops to $100** by this rule, not by choice.
+
+**12.10 Waterfall on pools trading under both lags.** Each rule × size waterfall uses only pools with a trade under
+both lag 0 and lag 1 (and executable, §11.7); the number dropped is reported.
+
+**12.11 "Stopped trading before exit" from candles only:** no candle at or after the planned exit time (time exit,
+or the TP/SL trigger) inside the data window. Today's alive label is not used. The fallback headline of §10.7 uses
+this definition.
+
+**12.12 Missing pools** (§10.6) are counted from the sampling log: candidates with `no_ohlcv` or `ohlcv_error_*`,
+plus discovered pools that pools/multi did not resolve (reported separately, since their age is unknown).
+
+**12.13 Megafilter finding.** Recomputed on the full cohort with a cluster-bootstrap CI (resampling windows within
+stratum), and phrased as a fact about one query on one day, e.g.: "Of N_dead Solana pools from Q2 2025 that no
+longer trade, a megafilter query for their launch hour returned x (y%). Of N_alive that still trade, it returned z.
+Queried <date>; pools found through CoinGecko's historical trades endpoint." Neutral tone: megafilter is a discovery
+tool for live pools; CoinGecko's trades and OHLCV endpoints still hold the dead pools' history, which is what makes
+this analysis possible. The shares describe pools that traded early (§12.4), not every launch.
+
+**12.14 Optional secondary: PumpSwap closed-form reserve.** PumpSwap pools are constant-product with LP burned at
+graduation, so the quote reserve follows from price: Q_t = sqrt(K · P_t) with one K for all graduates. K is fitted
+and checked against `reserve_in_usd` at S for every PumpSwap pool in the cohort; if the median absolute error is
+under 30%, this model is reported as a secondary for the PumpSwap stratum (k × V24 elsewhere). Pre-stated now; it
+may be built after the pull. Not verified: 2025 pool parameters and how many pools were user-created with another K.

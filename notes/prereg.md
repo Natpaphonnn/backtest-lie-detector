@@ -202,3 +202,61 @@ fire inside a 30-day wallet window. The wallet panel is descriptive and not part
 ### 10.9 Dropped
 Seasonal-EWMA risk bands / CRPS (addendum item 5): cut on 9 Dec, before any implementation.
 Free-parameter strategy builder: replaced by the precomputed grid (§10.3).
+
+---
+
+## 11. Amendment v2.1 — 9 Dec 2026 (FABLE R2 review)
+Written and tagged `prereg-v2.1` **before any real backtest**. Real data touched so far: the §2.3 probes (D1, D2)
+and a 15-pool dev sample of the fallback-B pipeline (3 windows; no backtest run on it). Where this section conflicts
+with §10, this section governs. v1 and v2 text unchanged.
+
+**11.1 D2 exists.** The completeness test, its result and the discovery decision (fallback B) are in §9 D2
+(commit 4ffdc84, tagged `prereg-v2`). Note: D1 was *data-informed* (written after seeing dust trades in the probe,
+before any backtest); the app says so.
+
+**11.2 k by pool age.** The reserve proxy R = k × V24 uses k by pool-age bucket **0–2 d, 2–7 d, 7–30 d, 30 d+**.
+For each bucket: megafilter (`networks=solana`, `dexes` = all stratum ids, `pool_created_hour_min/max` = bucket
+bounds, `sort=pool_created_at_desc`), paging until ≥ 200 in-scope pools with 24h volume > 0 or 50 pages; k_bucket =
+median(reserve_in_usd / 24h volume), plus q25/q75 for sensitivity. At each fill the bucket is chosen by pool age at
+the fill time. Megafilter's bias toward active pools (D2) is acceptable here because k describes pools that are
+still trading. Replaces the single `new_pools` calibration of v1 §5 / §10.3.
+
+**11.3 Honest return ends after the lag step.** Waterfall (fixed order):
+Naive (survivors only, gross, on time) → + dead pools → + fees & slippage → + 1 h late = **honest**.
+Top-trade removal is **not** a correction: it is a separate, hatched **fragility** bar (top-5 removed) next to
+honest. Every grid cell also reports **top 1% removed** (ceil(0.01·n) best trades).
+
+**11.4 Bracket.** Gross (exit at last close, no fees, no impact) and net are reported as a **bracket** around the
+cost effect. The dead-exit = −100% variant is the outer lower bound.
+
+**11.5 Reporting floor.** n ≥ 30 stays the floor ("not estimable" below it). Median and hit-rate gaps are shown
+next to the mean gap. Mean gaps with n < 100 are labelled **"indicative"**.
+
+**11.6 Lag label.** The lag bar is labelled **"1 h late"**. v1 already fills at the next open, so there is no look-ahead
+to remove; this bar measures execution one hour later. It is shown even if it is positive.
+
+**11.7 Executability cap.** If trade size > modelled quote reserve Q at entry (k from §11.2, q50), the trade is
+**"not executable"**. Such trades are counted, reported per rule × size, and excluded from every step of that
+rule × size's waterfall, so the steps stay paired.
+
+**11.8 Snapshot.** Snapshot time S is frozen at the 10 Dec 2026 full pull, recorded in the cache manifest and
+shown on the page. All alive/dead labels use that S.
+
+**11.9 Fees.** `pool_fee_percentage` is today's value, not the 2025 value (stated). Sensitivity: a rerun of the
+primary waterfall with a flat 0.25% fee for every pool.
+
+**11.10 Extra outputs.**
+(a) **Naive-universe share:** the share of the final cohort that megafilter returns today when queried for each
+pool's creation hour (D2 method). This is what a "default megafilter pull" would have shown.
+(b) **SOL-relative returns (secondary):** (1 + r) / (1 + r_SOL) − 1 over the same entry→exit interval, with SOL/USD
+taken from the hourly OHLCV of the highest-liquidity SOL/USDC pool at snapshot (one pool, chosen before
+the backtest and recorded in run_meta).
+(c) Statement: CIs are conditional on one launch quarter (Q2 2025) and do not cover regime variation.
+
+**11.11 Waterfall attribution.** The three corrections (survivorship, costs, lag) give 8 switch combinations, all
+in the precomputed grid. Each bar's **whisker = min–max of that correction's contribution over all 6 orderings**.
+A **Shapley table** gives each correction's average contribution over the 6 orderings, computed inside every
+bootstrap resample, so the CIs are paired.
+
+**11.12 Call budget.** This project uses ≤ 250k CoinGecko calls and ≤ 200 RPM (the key is shared). Calls used are
+logged in notes/STATUS.md.

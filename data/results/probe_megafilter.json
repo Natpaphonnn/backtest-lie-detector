@@ -1,0 +1,46 @@
+{
+  "run_at": "2026-12-09T03:22:36.669759+00:00",
+  "age_band_h": [
+    12627.4,
+    14811.4
+  ],
+  "strata": {
+    "pumpswap": {
+      "returned": 60,
+      "zero_h24_volume": 60,
+      "reserve_lt_1000": 2,
+      "checked_last_trade": 10,
+      "last_trade_gt_30d": 0,
+      "created_min": "2025-04-04 15:53:46+00:00",
+      "created_max": "2025-06-30 16:12:54+00:00"
+    },
+    "raydium": {
+      "returned": 60,
+      "zero_h24_volume": 60,
+      "reserve_lt_1000": 17,
+      "checked_last_trade": 10,
+      "last_trade_gt_30d": 0,
+      "created_min": "2025-04-22 15:52:27+00:00",
+      "created_max": "2025-06-24 17:25:49+00:00"
+    },
+    "meteora": {
+      "returned": 60,
+      "zero_h24_volume": 60,
+      "reserve_lt_1000": 41,
+      "checked_last_trade": 10,
+      "last_trade_gt_30d": 0,
+      "created_min": "2025-04-06 02:24:00+00:00",
+      "created_max": "2025-06-25 09:57:11+00:00"
+    },
+    "orca": {
+      "returned": 60,
+      "zero_h24_volume": 27,
+      "reserve_lt_1000": 53,
+      "checked_last_trade": 10,
+      "last_trade_gt_30d": 0,
+      "created_min": "2025-04-10 13:39:59+00:00",
+      "created_max": "2025-06-20 19:47:16+00:00"
+    }
+  },
+  "decision": "fallback B (trades sampler)"
+}

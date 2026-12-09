@@ -99,3 +99,106 @@ hide intrabar moves (SL may fill much worse); megafilter coverage of 2025 pools 
 
 ## 9. Deviations log
 _(none yet)_
+
+### D1 — 9 Dec 2026 — "alive" uses volume, not "any trade" (decided before any backtest)
+Evidence (probe of §2.3, `data/results/probe_megafilter.json`, and a manual look at 4 PumpSwap pools from that
+probe): pools with $0 24h volume and $75–$4k reserve still record dust/bot trades of $0.01–$200 every few days,
+so "newest daily candle within 30 days" labels economically dead pools as alive. The v1 rule cannot do its job.
+**New primary rule:** alive iff USD volume summed over the daily candles of the 30 days before snapshot S is
+**≥ $1,000** and current `reserve_in_usd ≥ $1,000`; dead otherwise (including pools missing from `pools/multi`).
+The v1 literal rule is still computed and its alive count is shown in the universe stats for transparency.
+The same finding makes the automated decision of `scripts/probe_megafilter.py` ("no pool with last trade > 30 d
+→ fallback B") uninformative; §2.3 is instead decided by the completeness test logged in D2.
+
+### D2 — 9 Dec 2026 — §2.3 completeness test → fallback B (decided before any backtest)
+Test (`scripts/probe_completeness.py`, output `data/results/probe_completeness.json`): 25 random 1-minute windows
+in the cohort (seed stream [20261209, 23]); wSOL `trades/range` (2 pages × 300 trades per window) → 2,386 stratum-DEX
+pools, all resolved by `pools/multi`; 1,242 of them were in-scope cohort pools ≤ 24 h old at the trade. For each,
+megafilter was queried for its creation hour. Found: **62 / 1,242**. Among pools still active today (D1 rule):
+**14 / 17 found**. Among dead pools: **48 / 1,225 found**. Megafilter is therefore not complete for dead pools, and
+using it would build survivorship bias into the universe itself.
+**§2.3 decision: fallback B** (v1 §2.3) with these fixed parameters, set before running it:
+- 200 one-minute windows drawn uniformly without replacement from the cohort's 131,040 minutes,
+  seed stream `[20261209, 2]` (B); per window `trades/range` on wSOL, `per_page=300`, up to 2 pages.
+- Keep trades whose `pool_dex` is in a stratum; resolve pools via `pools/multi`; keep in-scope pools with
+  `pool_created_at` in [trade minute − 24 h, trade minute] and inside the cohort. A pool seen in several windows
+  belongs to the first (earliest) one. Sampling cluster = (stratum, window).
+- Then v1 §2.2 step 3 unchanged (seeded shuffle, eligibility, stop at 250 eligible per stratum).
+- Known property: inclusion probability rises with a pool's early trading activity (activity-weighted sample of
+  young pools, not uniform over launches). Stated as a limitation; eligibility already requires early activity.
+The megafilter finding itself (82% of active vs 4% of dead young pools returned) is reported in the app as a
+property of the data source, not as a backtest result.
+
+---
+
+## 10. Amendment v2 — 9 Dec 2026 ("Backtest Lie Detector")
+Written and tagged `prereg-v2` **before any real backtest has been run**. No backtest result on real data existed
+when it was written; only the §2.3 probes (D1/D2) had touched real data. v1 text above is unchanged; where this
+section conflicts with v1 §5–§7, this section governs.
+
+### 10.1 What is added and why
+A backtest can overstate an edge in several ways at once. Survivorship stays the headline; three more "lies"
+are measured, each as a switch:
+
+| Switch | Off (naive) | On (honest) |
+|---|---|---|
+| Survivorship | survivors-only universe | full cohort incl. dead pools |
+| Costs | no fees, no slippage (gross) | pool fee + $0.05/swap + reserve-proxy slippage (v1 §5) |
+| Execution lag | fill at open of first candle with ts ≥ trigger time | fill at open of first candle with ts ≥ trigger time + **1 h** (entries and TP/SL/time exits; the dead-while-held exit is unchanged) |
+| Outlier dependence | all trades | **top-5 trades by net return removed** (one trade per pool, so trades, not days) |
+
+Signals already use only candles closed before the decision time (v1 §5). The lag switch measures what happens
+when data or execution arrives one bar late.
+
+### 10.2 Headline: waterfall (R4 hold baseline, $500)
+Mean net return per trade at each step, each with a 95% bootstrap CI (§10.4):
+1. naive = survivors-only, gross, lag 0, all trades
+2. + dead pools (full cohort)
+3. + fees & slippage
+4. + 1-bar lag
+5. − top-5 trades = **honest**
+
+Sentence template: "of the naive +X% per trade, Y% is left". The same waterfall is computed for R1–R3
+(shown, not headline). In the bootstrap, the top-5 removal is applied inside each resample.
+
+### 10.3 Grid (precomputed, committed as aggregates only, no prices)
+Rules R1–R4 × trade size {$100, $500, $1,000, $5,000} × lag {0, 1} × costs {gross, net} × universe
+{survivors, all} × top-5 {kept, removed}. Cost sensitivity uses the **quartiles of k** (q25, q50 = primary, q75)
+from the calibration sample. This replaces the v1 ×0.5/×2 multipliers; the dead-exit = −100% variant from v1
+is kept as a secondary.
+
+### 10.4 Inference changes
+- **Cluster bootstrap (primary):** resample the sampling clusters (stratum × one-hour launch window, or the
+  sampling minute under fallback B) with replacement within stratum, 2,000 resamples, seed 20261209, paired
+  across universes and switches. Per-pool resampling (v1 §7) is reported as a secondary.
+- **Minimum sample:** if a group being compared has n < 30 trades, the gap is reported as **"not estimable"**,
+  never as 0.
+- **Gross first:** every survivor gap is shown gross of costs first, then net. Reason: the reserve proxy
+  R = k × V24 is circular for dying pools (V24 → 0 ⇒ the modelled exit approaches −100% by construction).
+  Stated limitation: the proxy understates rug losses (LP pulled before volume dries up) and overstates
+  price impact on CLMM/DLMM pools.
+
+### 10.5 Secondary survivor definition
+**Alive at t0 + 90 days:** USD volume in the 30 days ending t0 + 90 d ≥ $1,000 (from daily candles; reserve
+history is not observable). Reported next to the primary (D1) definition.
+
+### 10.6 Missing pools
+Pools that `pools/multi` no longer returns **and** that have no OHLCV are counted per stratum and reported as a
+lower bound on the bias (they cannot be backtested, and they are presumably dead).
+
+### 10.7 Fallbacks
+- Discovery: if megafilter is incomplete for dead pools (D2), use fallback B (v1 §2.3). If trades/range also
+  cannot reach 2025, use **fallback cohort C**: pools created 2026-05-01 → 2026-09-30 on PumpSwap and Meteora
+  DAMM v2, where `liquidity_events` give observed liquidity (replacing the reserve proxy for those pools).
+  All other rules unchanged.
+- **Headline fallback** if the survivor gap is null or not estimable: "X% of positions were in a pool that
+  stopped trading before the planned exit" and "remove the best 5 of N trades and the mean goes from +A% to
+  B%". Both are computed regardless and shown on the results page.
+
+### 10.8 Wallet panel rule (pre-stated)
+A pool is flagged inactive if it had no trade in the last 7 days OR reserve < $1k now. The 30-day rule cannot
+fire inside a 30-day wallet window. The wallet panel is descriptive and not part of the inference.
+
+### 10.9 Dropped
+Seasonal-EWMA risk bands / CRPS (addendum item 5): cut on 9 Dec, before any implementation.
+Free-parameter strategy builder: replaced by the precomputed grid (§10.3).

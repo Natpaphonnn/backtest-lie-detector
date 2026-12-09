@@ -1,0 +1,32 @@
+{
+  "run_at": "2026-12-09T03:24:02.747639+00:00",
+  "windows": 25,
+  "pools_seen": 2386,
+  "young_cohort_pools": 1242,
+  "found": 62,
+  "dead_by_vol": 1225,
+  "dead_found": 48,
+  "by_stratum": {
+    "meteora": {
+      "n": 63,
+      "found": 2,
+      "dead": 62
+    },
+    "orca": {
+      "n": 4,
+      "found": 0,
+      "dead": 4
+    },
+    "pumpswap": {
+      "n": 686,
+      "found": 54,
+      "dead": 673
+    },
+    "raydium": {
+      "n": 489,
+      "found": 6,
+      "dead": 486
+    }
+  },
+  "calls": 2582
+}

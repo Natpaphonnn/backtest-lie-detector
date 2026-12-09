@@ -47,7 +47,7 @@ A survivorship-free backtester is one of the organisers' example ideas. This ent
    a 1-hour execution delay, and a fragility check that removes the best trades. The waterfall shows each one's
    share, with order-dependence whiskers and a Shapley table.
 2. **Pre-registration.** Universe, rules, parameters, cost model, metrics, stopping rule and waterfall order were
-   written and git-tagged before the first backtest (`prereg-v1` … `prereg-v2.2`); every change is logged with its
+   written and git-tagged before the first backtest (`prereg-v1` … `prereg-v2.3`); every change is logged with its
    reason in `notes/prereg.md`. The app shows the tag hashes.
 3. **Honest uncertainty.** Paired, stratified cluster-bootstrap CIs (2,000 resamples); anything with fewer than 30
    trades says "not estimable"; mean gaps under 100 are labelled "indicative"; median and hit-rate gaps sit beside

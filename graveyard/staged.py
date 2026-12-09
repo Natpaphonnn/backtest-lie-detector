@@ -33,8 +33,8 @@ CHUNK = 100  # candidates per eligibility checkpoint
 class StagedPull:
     def __init__(self, f: Fetcher, work: Path, cm: CostModel, size_usd: float = 500.0,
                  max_windows: int = U.MAX_WINDOWS, max_calls: int = U.MAX_BUILD_CALLS,
-                 target: int = U.TARGET_SURVIVORS, stage_windows=None):
-        self.f, self.cm, self.size = f, cm, size_usd
+                 target: int = U.TARGET_SURVIVORS, stage_windows=None, k_version: str = "v2.2"):
+        self.f, self.cm, self.size, self.k_version = f, cm, size_usd, k_version
         self.max_windows, self.max_calls, self.target = max_windows, max_calls, target
         self.stage_windows = stage_windows or U.stage_windows
         self.dir = Path(work) / "staged"
@@ -62,7 +62,8 @@ class StagedPull:
 
     @property
     def build_calls(self) -> int:
-        return self.state["calls_total"] - self.state["calls_after_stop"]
+        """Calls counted toward the 120k cap, incl. calls made outside this process (prereg §13.4)."""
+        return self.state["calls_total"] - self.state["calls_after_stop"] + self.state.get("calls_external", 0)
 
     @property
     def windows_drawn(self) -> int:
@@ -121,7 +122,7 @@ class StagedPull:
                "new_eligible": n_new_elig, "eligible_cum": int(len(elig)),
                "eligible_by_stratum": ({k: int(v) for k, v in elig.groupby("stratum").size().items()}
                                        if len(elig) else {}),
-               "N_survivors_executable_both_lags": n,
+               "N_survivors_executable_both_lags": n, "k_version": self.k_version,
                "finished_at": pd.Timestamp.now(tz="UTC").isoformat()}
         self.state["stages"].append(rec)
         rec["build_calls_cum"] = self.build_calls
@@ -137,12 +138,47 @@ class StagedPull:
         e = entry_check(pool, o, RULES["R4"], self.cm, self.size, lag)
         return bool(e and e["executable"])
 
+    def count_n(self, upto_stage: int | None = None) -> int:
+        """Prereg §13.5: N recounted with THIS pull's k (self.cm) over the eligible pools of stages <= upto_stage.
+        Provisional labels and entry-time fields only (cached candles); no exit, no return."""
+        elig = self._read("eligible")
+        if not len(elig):
+            return 0
+        if upto_stage is not None:
+            elig = elig[elig["stage"] <= upto_stage]
+        rows = elig[elig["prov_alive"].astype(bool)].to_dict("records")
+        return int(sum(self._executable(r, 0) and self._executable(r, 1) for r in rows))
+
+    def trim_incomplete(self) -> dict:
+        """Prereg §13.5: drop rows of a stage that never finished (its windows are not counted as drawn).
+        The next run_stage() redoes that stage from the cache."""
+        done = len(self.state["stages"])
+        allowed = [pd.Timestamp(t) for s in range(1, done + 1) for t in self.stage_windows(s)]
+        dropped = {}
+        seen = self._read("seen")
+        if len(seen):
+            keep = pd.to_datetime(seen["window_start"], utc=True).isin(allowed)
+            if (~keep).any():
+                dropped["seen"] = int((~keep).sum())
+                self._write("seen", seen[keep])
+        for name in ("eligible", "ulog", "unresolved"):
+            df = self._read(name)
+            if len(df) and "stage" in df and (df["stage"] > done).any():
+                dropped[name] = int((df["stage"] > done).sum())
+                self._write(name, df[df["stage"] <= done])
+        if dropped:
+            log.info("trimmed incomplete stage %d: %s", done + 1, dropped)
+        return dropped
+
     # ------------------------------------------------------------------ stopping rule
     def stop_reason(self) -> str | None:
         if not self.state["stages"]:
             return None
         last = self.state["stages"][-1]
-        if last["N_survivors_executable_both_lags"] >= self.target:
+        # §13.5: the stopping count uses the k this pull runs with, recounted (the logged N may be from an older k)
+        last["N_current_k"] = self.count_n(last["stage"])
+        last["k_version_current"] = self.k_version
+        if last["N_current_k"] >= self.target:
             return f"N >= {self.target}"
         if self.windows_drawn >= self.max_windows:
             return f"windows >= {self.max_windows}"
@@ -151,6 +187,8 @@ class StagedPull:
         return None
 
     def run(self) -> dict:
+        if self.state["stopped"] is None:
+            self.trim_incomplete()
         while self.state["stopped"] is None:
             reason = self.stop_reason()
             if reason:

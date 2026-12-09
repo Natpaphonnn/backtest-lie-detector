@@ -46,7 +46,11 @@ def test_k_by_age_calibration_merges_thin_bucket(run):
     b = run["calibration"]["buckets"]
     assert {k: round(b[k]["q50"], 3) for k in b} == {"0-6h": 0.05, "6-24h": 0.1, "24-48h": 0.2, "2-7d": 0.2,
                                                      "7-30d": 0.5, "30d+": 1.0}
-    assert b["24-48h"]["n_own"] == 10 and b["24-48h"]["merged_with"] == ["2-7d"] and b["24-48h"]["n"] == 70
+    assert b["24-48h"]["n_own"] < 50 and b["24-48h"]["merged_with"] == ["2-7d"]
+    assert b["24-48h"]["n"] == b["24-48h"]["n_own"] + b["2-7d"]["n_own"]
+    assert run["calibration"]["version"] == "v2.3" and run["calibration"]["sensitivity_v2_2"]["buckets"]
+    wf = pd.read_parquet(run["results"] / "waterfall.parquet")
+    assert "k_v2_2" in set(wf["variant"])                     # prereg §13.3 named sensitivity
 
 
 def test_backtests_use_cache_only_and_write_public_files(run):

@@ -1,12 +1,12 @@
 """Run gate (prereg §12 / FABLE R3): backtests run only from a commit that contains the newest prereg tag,
-and that tag must be at least prereg-v2.2."""
+and that tag must be at least prereg-v2.3 (§13: k recalibrated before any backtest)."""
 from __future__ import annotations
 
 import re
 import subprocess
 from pathlib import Path
 
-MIN_TAG = (2, 2)
+MIN_TAG = (2, 3)
 
 
 def _version(tag: str) -> tuple[int, ...] | None:

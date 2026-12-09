@@ -9,7 +9,9 @@ from graveyard.cache import Cache
 from graveyard.client import OnchainClient
 from graveyard.costs import CostModel
 from graveyard.fetch import Fetcher
-from graveyard.pipeline import RelabelError, merge_thin_buckets, survival
+from graveyard.costs import AGE_BUCKETS
+from graveyard.pipeline import (OPEN_BUCKET_MAX_H, RelabelError, age_subranges, calibrate_by_age,
+                                calibrate_by_age_live, is_live, merge_thin_buckets, survival, with_v22_sensitivity)
 from graveyard.staged import StagedPull
 from tests.fixtures.fake_api import FakeSession
 
@@ -100,3 +102,72 @@ def test_finalize_labels_once_at_S_and_guards_relabel(tmp_path):
     survival(f, uni, snapshot=S)                                       # same S is allowed (idempotent rerun)
     summ = sp.public_summary()
     assert summ["windows_drawn"] == 2 and summ["usdc_usdt_quoted_pools"] == 0 and summ["stopped"] == "N >= 4"
+
+
+# ---------------------------------------------------------------- prereg v2.3 (§13): k calibration and recount
+def test_is_live_and_age_subranges():
+    df = pd.DataFrame({"reserve_usd": [5000, 0.01, 5000, 99.0], "volume_h1_usd": [0, 0, 0, 10],
+                       "volume_h6_usd": [10, 0, 0, 10], "volume_h24_usd": [100, 9e4, 100, 100]})
+    assert is_live(df).tolist() == [True, False, False, False]          # drained / no recent volume / < $100
+    sr = age_subranges(6, 24)
+    assert len(sr) == 12 and sr[0] == (6, 7.5) and sr[-1][1] == 24       # equal widths, contiguous
+    assert age_subranges(720, None)[-1][1] == OPEN_BUCKET_MAX_H == 888    # open bucket ends where candles end
+
+
+def test_k_calibration_drained_edge_bug_and_live_fix(tmp_path):
+    """Would have caught the v2.2 bug: when drained pools crowd each bucket's youngest edge (as found in the real
+    data), the v2.2 method returns a drained-pool k; v2.3 returns the live-pool k and covers the whole age range."""
+    _, f, _ = _setup(tmp_path, n_alive=4, n_dead=4, n_tiny=0)
+    old = calibrate_by_age(f, min_pools=60)
+    assert old["buckets"]["0-6h"]["q50"] < 1e-5 and old["buckets"]["6-24h"]["q50"] < 1e-5   # the bug, reproduced
+    new = calibrate_by_age_live(f)
+    b = new["buckets"]
+    want = {"0-6h": 0.05, "6-24h": 0.1, "24-48h": 0.2, "2-7d": 0.2, "7-30d": 0.5, "30d+": 1.0}
+    assert {k: round(b[k]["q50"], 3) for k in b} == want
+    assert b["0-6h"]["q25"] == pytest.approx(0.05)                       # no drained pool in the sample at all
+    assert b["24-48h"]["merged_with"] == ["2-7d"] and b["24-48h"]["n_own"] < 50   # thin rule unchanged
+    for lb, lo, hi in AGE_BUCKETS:
+        subs = b[lb]["coverage"]["subranges"]
+        assert len(subs) == 12 and subs[0]["lo_h"] == lo and subs[-1]["hi_h"] == (hi or OPEN_BUCKET_MAX_H)
+        assert all(s["pools"] > 0 for s in subs) and all(s["pools"] <= 17 and s["pages"] <= 15 for s in subs)
+    assert b["0-6h"]["coverage"]["short_subranges"] == 1                 # the drained youngest edge is under-filled
+    assert new["calls"] <= 6 * 12 * 15 and new["version"] == "v2.3"
+    both = with_v22_sensitivity(new, old)
+    assert both["buckets"] == b and both["sensitivity_v2_2"]["buckets"] == old["buckets"]
+    with pytest.raises(RuntimeError, match="call cap"):
+        calibrate_by_age_live(f, max_calls=5)
+
+
+def test_stop_reason_recounts_n_with_the_current_k(tmp_path):
+    """§13.5: a stage logged with an old (tiny) k is recounted with the pull's current k; no extra API calls."""
+    sess, f, win = _setup(tmp_path, n_alive=4, n_dead=4, n_tiny=0)
+    sp = StagedPull(f, tmp_path / "work", CostModel(k=1e-9), target=2, stage_windows=win.__getitem__)
+    rec = sp.run_stage(1)
+    assert rec["N_survivors_executable_both_lags"] == 0 and rec["k_version"] == "v2.2"
+    n_calls = len(sess.calls)
+    sp2 = StagedPull(f, tmp_path / "work", CostModel(k=1.0), target=2, stage_windows=win.__getitem__,
+                     k_version="v2.3")
+    st = sp2.run()
+    assert st["stopped"] == "N >= 2" and len(st["stages"]) == 1
+    assert st["stages"][0]["N_current_k"] == 2 and st["stages"][0]["k_version_current"] == "v2.3"
+    assert len(sess.calls) == n_calls
+
+
+def test_incomplete_stage_is_trimmed_and_redone_from_cache(tmp_path):
+    sess, f, win = _setup(tmp_path, n_alive=4, n_dead=4, n_tiny=0)
+    sp = StagedPull(f, tmp_path / "work", CostModel(k=1.0), target=99, max_windows=2, stage_windows=win.__getitem__)
+    sp.run_stage(1)
+    sp.run_stage(2)
+    full = set(pd.read_parquet(sp.dir / "eligible.parquet")["pool_address"])
+    sp.state["stages"].pop()                       # stage 2 wrote its rows but never finished
+    sp._tick()
+    sp2 = StagedPull(f, tmp_path / "work", CostModel(k=1.0), target=99, max_windows=2, stage_windows=win.__getitem__)
+    dropped = sp2.trim_incomplete()
+    assert dropped.get("eligible", 0) > 0 and dropped.get("seen", 0) > 0
+    assert (pd.read_parquet(sp.dir / "eligible.parquet")["stage"] <= 1).all()
+    n_calls = len(sess.calls)
+    st = sp2.run()
+    assert st["stopped"] == "windows >= 2" and len(st["stages"]) == 2
+    assert set(pd.read_parquet(sp.dir / "eligible.parquet")["pool_address"]) == full
+    # redone from the cache; only the provisional D1 labels (daily candles up to now) are re-read
+    assert all(c.endswith("/ohlcv/day") for c in sess.calls[n_calls:])

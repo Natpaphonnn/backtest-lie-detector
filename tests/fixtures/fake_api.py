@@ -15,8 +15,9 @@ H = 3600
 WSOL = "So11111111111111111111111111111111111111112"
 USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 SOL_POOL = "SolUsdcPool" + "z" * 30
-# reserve / 24h volume of the fake megafilter pools per age bucket (k by age, prereg §12.5); the 24-48 h bucket
-# is deliberately thin (10 pools) so the merge rule is exercised
+# reserve / 24h volume of the LIVE fake megafilter pools per age bucket (k by age, prereg §12.5 / §13.1). Queries
+# starting at a bucket's youngest edge return 75% drained pools (reserve $0.01, no h1/h6 volume), like the real
+# data found in the v2.3 diagnostic. The 24-48 h bucket is deliberately thin so the merge rule is exercised.
 BUCKET_RATIO = {0: 0.05, 6: 0.1, 24: 0.15, 48: 0.2, 168: 0.5, 720: 1.0}
 THIN_BUCKET_LO = 24
 
@@ -118,16 +119,26 @@ class FakeSession:
                 items = [_pool_json(p, self.now) for p in self.pools.values()
                          if p["kind"] == "alive" and lo <= p["t0"] <= hi]
                 return FakeResponse(200, {"data": items if page == 1 else []})
-            if page > 3 or (int(amin) == THIN_BUCKET_LO and page > 1):
+            lo_b = max(b for b in BUCKET_RATIO if b <= amin + 1e-9)
+            amax = float(params.get("pool_created_hour_max", amin + 1))
+            edge = abs(amin - lo_b) < 1e-9          # query starts at the bucket's youngest edge
+            thin = lo_b == THIN_BUCKET_LO
+            if page > 3 or (thin and page > 1):
                 return FakeResponse(200, {"data": []})
-            ratio = BUCKET_RATIO[int(amin)]
+            ratio = BUCKET_RATIO[lo_b]
+            n_items = (10 if edge else 3) if thin else 20
+            n_drained = int(0.75 * n_items) if edge else 0   # drained pools crowd the youngest edge
+            age_h = amin + 0.5 * (amax - amin)
             items = []
-            for j in range(10 if int(amin) == THIN_BUCKET_LO else 20):
+            for j in range(n_items):
                 vol = 10_000.0 * (1 + j)
-                items.append({"id": f"solana_Mf{int(amin)}_{page}_{j}", "type": "pool",
-                              "attributes": {"address": f"Mf{int(amin)}_{page}_{j}",
-                                             "pool_created_at": (self.now - pd.Timedelta(amin + 1, unit="h")).isoformat(),
-                                             "reserve_in_usd": str(ratio * vol), "volume_usd": {"h24": str(vol)}},
+                drained = j < n_drained
+                v = {"h1": "0" if drained else str(0.05 * vol), "h6": "0" if drained else str(0.3 * vol),
+                     "h24": str(vol)}
+                items.append({"id": f"solana_Mf{amin:g}_{page}_{j}", "type": "pool",
+                              "attributes": {"address": f"Mf{amin:g}_{page}_{j}",
+                                             "pool_created_at": (self.now - pd.Timedelta(age_h, unit="h")).isoformat(),
+                                             "reserve_in_usd": str(0.01 if drained else ratio * vol), "volume_usd": v},
                               "relationships": {"dex": {"data": {"id": "pumpswap"}},
                                                 "base_token": {"data": {"id": f"solana_M{page}{j}"}},
                                                 "quote_token": {"data": {"id": f"solana_{WSOL}"}}}})

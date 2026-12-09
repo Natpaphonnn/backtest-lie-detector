@@ -291,6 +291,81 @@ def merge_thin_buckets(ratios: dict, min_n: int = THIN_BUCKET_MIN) -> dict:
     return out
 
 
+LIVE_MIN_RESERVE_USD = 100.0
+K_SUBRANGES = 12
+K_PER_SUBRANGE = 17
+K_MAX_PAGES_SUBRANGE = 15
+K_MAX_CALLS = 3000
+OPEN_BUCKET_MAX_H = 24 * U.DATA_DAYS_AFTER_LAUNCH  # prereg §13.1: 30 d+ sampled over [720 h, 888 h)
+
+
+def is_live(df: pd.DataFrame, min_reserve: float = LIVE_MIN_RESERVE_USD) -> pd.Series:
+    """Prereg §13.1: still trading at query = reserve >= $100 and volume in the last 1 h or 6 h (and 24 h volume)."""
+    def col(c):
+        return pd.to_numeric(df[c], errors="coerce").fillna(0.0) if c in df else pd.Series(0.0, index=df.index)
+    return ((col("reserve_usd") >= min_reserve) & ((col("volume_h1_usd") > 0) | (col("volume_h6_usd") > 0))
+            & (col("volume_h24_usd") > 0))
+
+
+def age_subranges(lo: float, hi: float | None, n: int = K_SUBRANGES) -> list[tuple[float, float]]:
+    """Equal-width age sub-ranges of a bucket (prereg §13.1); the open bucket ends at OPEN_BUCKET_MAX_H."""
+    hi = OPEN_BUCKET_MAX_H if hi is None else hi
+    w = (hi - lo) / n
+    return [(lo + i * w, lo + (i + 1) * w) for i in range(n)]
+
+
+def calibrate_by_age_live(f: Fetcher, n_sub: int = K_SUBRANGES, per_sub: int = K_PER_SUBRANGE,
+                          max_pages: int = K_MAX_PAGES_SUBRANGE, max_calls: int = K_MAX_CALLS) -> dict:
+    """Prereg §13.1 (v2.3 primary): k = reserve / 24 h volume over LIVE pools, drawn evenly across each bucket's age
+    range (n_sub equal-width sub-ranges, the first `per_sub` live pools of each, <= max_pages pages per sub-range).
+    Thin-bucket merge as §12.5. Records coverage (pools, pages, sampled ages) per bucket and sub-range."""
+    dexes = ",".join(d for ds in U.STRATA.values() for d in ds)
+    calls0 = f.client.calls_made
+    ratios, by_dex, coverage = {}, {}, {}
+    for label, lo, hi in AGE_BUCKETS:
+        frames, subs = [], []
+        for a, b in age_subranges(lo, hi, n_sub):
+            got, page, seen_live = [], 0, set()
+            for page in range(1, max_pages + 1):
+                if f.client.calls_made - calls0 >= max_calls:
+                    raise RuntimeError(f"k calibration call cap {max_calls} reached")
+                df, _ = f.megafilter_page(page, dexes=dexes, pool_created_hour_min=round(a, 4),
+                                          pool_created_hour_max=round(b, 4))
+                if df.empty:
+                    break
+                df = df[U.in_scope(df) & is_live(df) & ~df["pool_address"].isin(seen_live)]
+                seen_live |= set(df["pool_address"])
+                got.append(df)
+                if sum(len(x) for x in got) >= per_sub:
+                    break
+            d = pd.concat(got, ignore_index=True).head(per_sub) if got else pd.DataFrame()
+            if len(d):
+                d = d.assign(sub_lo_h=a, sub_hi_h=b)
+                frames.append(d)
+            subs.append({"lo_h": round(a, 3), "hi_h": round(b, 3), "pools": int(len(d)), "pages": int(page)})
+        d = pd.concat(frames, ignore_index=True).drop_duplicates("pool_address") if frames else pd.DataFrame()
+        ratios[label] = (d["reserve_usd"] / d["volume_h24_usd"]).tolist() if len(d) else []
+        by_dex[label] = {k: int(v) for k, v in d.groupby("dex").size().items()} if len(d) else {}
+        coverage[label] = {"subranges": subs, "short_subranges": sum(s["pools"] < per_sub for s in subs),
+                           "sampled_age_h": [round(lo, 2), round(OPEN_BUCKET_MAX_H if hi is None else hi, 2)]}
+        log.info("k bucket %s (live, %d sub-ranges): n=%d", label, n_sub, len(ratios[label]))
+    buckets = merge_thin_buckets(ratios)
+    for lb in buckets:
+        buckets[lb]["by_dex"] = by_dex.get(lb, {})
+        buckets[lb]["coverage"] = coverage.get(lb, {})
+    return {"version": "v2.3", "buckets": buckets, "at": pd.Timestamp.now(tz="UTC").isoformat(),
+            "method": (f"prereg §13.1: live pools (reserve >= ${LIVE_MIN_RESERVE_USD:.0f}, h1 or h6 volume > 0), "
+                       f"{n_sub} equal-width age sub-ranges per bucket, first {per_sub} live pools of each, "
+                       f"<= {max_pages} pages per sub-range; 30 d+ sampled up to {OPEN_BUCKET_MAX_H} h"),
+            "calls": int(f.client.calls_made - calls0), "thin_bucket_min": THIN_BUCKET_MIN}
+
+
+def with_v22_sensitivity(new: dict, v22: dict) -> dict:
+    """calibration_age.json layout after prereg §13.3: v2.3 primary + the as-registered v2.2 calibration."""
+    old = {k: v for k, v in v22.items() if k != "sensitivity_v2_2"}
+    return {**new, "sensitivity_v2_2": old}
+
+
 def calibrate_by_age(f: Fetcher, min_pools: int = 200, max_pages: int = 50) -> dict:
     """Prereg §11.2 / §12.5: k = reserve / 24h volume per pool-age bucket, from megafilter's age filter.
 

@@ -78,6 +78,7 @@ def provenance(data: dict) -> None:
     if m:
         st.caption(f"Pre-registered: prereg-v1 `{str(m.get('prereg_v1', '?'))[:8]}` · prereg-v2 "
                    f"`{str(m.get('prereg_v2', '?'))[:8]}` · prereg-v2.1 `{str(m.get('prereg_v2_1', '?'))[:8]}` · "
+                   f"prereg-v2.2 `{str(m.get('prereg_v2_2', '?'))[:8]}` · prereg-v2.3 `{str(m.get('prereg_v2_3', '?'))[:8]}` · "
                    f"results commit `{str(m.get('git_commit', '?'))[:8]}` · "
                    f"snapshot {str(m.get('snapshot_at', '?'))[:10]} · {m.get('n_pools', '?')} pools, "
                    f"{m.get('n_clusters', '?')} sampling clusters, {m.get('n_boot', '?')} bootstrap resamples")

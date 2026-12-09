@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from graveyard import config  # noqa: E402
 from graveyard import universe as U  # noqa: E402
 from graveyard.fetch import Fetcher  # noqa: E402
-from graveyard.pipeline import calibrate_by_age  # noqa: E402
+from graveyard.pipeline import calibrate_by_age_live  # noqa: E402
 from graveyard.report import cost_model  # noqa: E402
 from graveyard.staged import StagedPull  # noqa: E402
 
@@ -48,13 +48,16 @@ def main() -> None:
     log.info("client RPM cap: %s", f.client.rpm if hasattr(f.client, "rpm") else config.DEFAULT_RPM)
 
     cal_path = res / "calibration_age.json"
-    if not cal_path.exists():  # calibrated once, before stage 1 (the stopping count needs the q50 k)
-        cal = calibrate_by_age(f)
+    if not cal_path.exists():  # calibrated once, before stage 1 (the stopping count needs the q50 k); §13.1
+        cal = calibrate_by_age_live(f)
         cal_path.write_text(json.dumps(cal, indent=2))
         log.info("k by age: %s", {b: (v.get("n"), round(v.get("q50", float("nan")), 5)) for b, v in cal["buckets"].items()})
     cal = json.loads(cal_path.read_text())
 
-    sp = StagedPull(f, work, cost_model(cal, "q50"))
+    sp = StagedPull(f, work, cost_model(cal, "q50"), k_version=cal.get("version", "v2.2"))
+    # §13.4: calibration / diagnostic calls made outside this pull count toward the 120k build cap
+    sp.state["calls_external"] = max(sp.state.get("calls_external", 0),
+                                     int(cal.get("calls", 0)) + int(cal.get("diagnostic_calls", 0)))
     if cal_path.exists() and sp.state["calls_total"] == 0:
         sp.state["calls_total"] = f.client.calls_made  # count the calibration calls as build calls
         sp._calls_seen = f.client.calls_made

@@ -9,7 +9,7 @@ import pandas as pd
 from graveyard.cache import Cache
 from graveyard.client import OnchainClient
 from graveyard.fetch import Fetcher
-from graveyard.pipeline import (calibrate_by_age, eligible, naive_universe_share, pre_td_activity, sol_reference,
+from graveyard.pipeline import (calibrate_by_age, calibrate_by_age_live, with_v22_sensitivity, eligible, naive_universe_share, pre_td_activity, sol_reference,
                                 survival)
 from graveyard.report import build_report
 from graveyard.universe import COHORT_START, DATA_DAYS_AFTER_LAUNCH, UniverseLog
@@ -27,7 +27,7 @@ def run_fake_pipeline(tmp: Path, n_boot: int = 100, quick: bool = False, cal_ove
     uni = naive_universe_share(f, uni)
     uni["active_minutes_pre_td"] = pre_td_activity(f, uni).to_numpy()
     uni["windows_drawn"] = 200
-    cal = cal_override or calibrate_by_age(f, min_pools=60)
+    cal = cal_override or with_v22_sensitivity(calibrate_by_age_live(f), calibrate_by_age(f, min_pools=60))
     sol_pool, sol = sol_reference(f, COHORT_START, pd.Timestamp("2025-08-15", tz="UTC"))
     calls_before_backtest = len(sess.calls)
 
@@ -40,7 +40,7 @@ def run_fake_pipeline(tmp: Path, n_boot: int = 100, quick: bool = False, cal_ove
                                                  "status": "no_ohlcv"}])], ignore_index=True)
     meta = build_report(uni, load, cal, res, n_boot=n_boot, quick=quick,
                         provenance={"git_commit": "test", "prereg_v1": "v1", "prereg_v2": "v2", "prereg_v2_1": "v21",
-                                    "prereg_v2_2": "v22"},
+                                    "prereg_v2_2": "v22", "prereg_v2_3": "v23"},
                         sol_ohlcv=sol, sol_pool=sol_pool, ulog=lg,
                         sampling={"unresolved_pools": 3, "windows_drawn": 200, "stopped": "N >= 100",
                                   "truncated_windows": 1, "usdc_usdt_quoted_pools": 0, "snapshot_S": "x"})

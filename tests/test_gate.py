@@ -19,16 +19,16 @@ def _repo(tmp_path):
     return git
 
 
-def test_gate_requires_v22_and_head_containing_it(tmp_path):
+def test_gate_requires_v23_and_head_containing_it(tmp_path):
     git = _repo(tmp_path)
     (tmp_path / "a").write_text("1")
-    git("add", "a"); git("commit", "-qm", "c1"); git("tag", "prereg-v2.1")
-    with pytest.raises(SystemExit, match="v2.2 or later"):
+    git("add", "a"); git("commit", "-qm", "c1"); git("tag", "prereg-v2.2")
+    with pytest.raises(SystemExit, match="v2.3 or later"):
         check_gate(tmp_path)
     git("checkout", "-qb", "side"); (tmp_path / "b").write_text("2")
-    git("add", "b"); git("commit", "-qm", "c2"); git("tag", "prereg-v2.2")
-    git("checkout", "-q", "-")                       # back on the branch without the v2.2 commit
+    git("add", "b"); git("commit", "-qm", "c2"); git("tag", "prereg-v2.3")
+    git("checkout", "-q", "-")                       # back on the branch without the v2.3 commit
     with pytest.raises(SystemExit, match="does not contain"):
         check_gate(tmp_path)
     git("merge", "-q", "side")
-    assert check_gate(tmp_path) == "prereg-v2.2"
+    assert check_gate(tmp_path) == "prereg-v2.3"

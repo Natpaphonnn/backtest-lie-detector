@@ -46,6 +46,8 @@ def parse_pool(item: dict) -> dict:
         "pool_fee_pct": _f(a.get("pool_fee_percentage")),
         "reserve_usd": _f(a.get("reserve_in_usd")),
         "volume_h24_usd": _f(vol.get("h24")),
+        "volume_h1_usd": _f(vol.get("h1")),
+        "volume_h6_usd": _f(vol.get("h6")),
         "tx_h24": (tx24.get("buys") or 0) + (tx24.get("sells") or 0),
         "fdv_usd": _f(a.get("fdv_usd")),
         "is_bonding_curve": bool(lp),

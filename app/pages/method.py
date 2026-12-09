@@ -13,7 +13,7 @@ st.markdown("""
 assumes you trade the instant a signal fires. How much of its return survives fixing those three things?
 
 **Pre-registration.** Universe, rules, parameters, cost model, metrics and the waterfall order were written down,
-committed and git-tagged (`prereg-v1`, `prereg-v2`, `prereg-v2.1`) before the first backtest. Every change is
+committed and git-tagged (`prereg-v1` … `prereg-v2.3`) before the first backtest. Every change is
 logged with its reason in the deviations section. All four rules are reported, whatever they show.
 
 **Universe (prereg §9 D2, §12.1–12.2).** CoinGecko's pool megafilter returns most live young pools but very few
@@ -52,10 +52,35 @@ size is $100. Sensitivities: k at q25/q75, flat 0.25% fee, dead pools booked at 
 **Inference.** 95% CIs from 2,000 paired, stratified cluster-bootstrap resamples. Anything with n < 30 is "not
 estimable"; mean differences with n < 100 are "indicative".
 """)
+def _k_table(c: dict) -> pd.DataFrame:
+    kb = pd.DataFrame(c["buckets"]).T
+    if "coverage" in kb:
+        kb["sampled ages (h)"] = kb["coverage"].map(lambda v: "–".join(f"{x:g}" for x in v.get("sampled_age_h", []))
+                                                    if isinstance(v, dict) else "")
+        kb["short sub-ranges"] = kb["coverage"].map(lambda v: v.get("short_subranges") if isinstance(v, dict) else None)
+    cols = ("n_own", "n", "merged_with", "q25", "q50", "q75", "sampled ages (h)", "short sub-ranges")
+    return kb[[c for c in cols if c in kb]]
+
+
 if cal and cal.get("buckets"):
-    st.markdown("**k by pool age (calibration; merged buckets share one k)**")
-    kb = pd.DataFrame(cal["buckets"]).T
-    st.dataframe(kb[[c for c in ("n_own", "n", "merged_with", "q25", "q50", "q75") if c in kb]], width="stretch")
+    st.markdown(f"**k by pool age, primary ({cal.get('version', 'v2.2')}; merged buckets share one k).** "
+                + (cal.get("method", "") or ""))
+    st.dataframe(_k_table(cal), width="stretch")
+    if (cal.get("sensitivity_v2_2") or {}).get("buckets"):
+        st.markdown("**k as registered in v2.2 (sensitivity `k_v2_2`).** Prereg §13: found before any backtest that "
+                    "most young-bucket pools in this sample were already drained (reserve < $100 with 24 h volume "
+                    "from before the drain) and that each bucket was sampled only at its youngest edge; v2.3 uses "
+                    "live pools spread across each bucket. Both are reported.")
+        st.dataframe(_k_table(cal["sensitivity_v2_2"]), width="stretch")
+        wf = data.get("waterfall")
+        if wf is not None and len(wf) and "variant" in wf and (wf.variant == "k_v2_2").any():
+            lv = wf[(wf.kind == "level") & (wf.step == 3) & wf.variant.isin(["primary", "k_v2_2"])]
+            if "size_usd" in lv and h.get("headline_size_usd"):
+                lv = lv[lv.size_usd == h["headline_size_usd"]]
+            if len(lv) and "estimate" in lv:
+                st.markdown("Honest mean net return per trade, primary k vs v2.2 k:")
+                st.dataframe(lv.pivot_table(index="rule", columns="variant", values="estimate", aggfunc="first")
+                             .map(lambda x: f"{x:+.1%}"), width="stretch")
 samp = data.get("sampling_summary")
 if samp:
     st.markdown(f"**Sampling:** {samp.get('windows_drawn')} one-minute windows in {len(samp.get('stages', []))} "

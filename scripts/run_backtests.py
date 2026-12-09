@@ -8,7 +8,7 @@ plus secondaries for R4 $500: alive at t0+90d, per-pool bootstrap, dead exit = -
 PUBLIC outputs (data/results/, committed — aggregates only, no prices or candles):
   grid.parquet, waterfall.parquet, trades_public.parquet, cohort.csv, haircut.csv, headline.json,
   universe_public.parquet, survivor_gap_v1.parquet, run_meta.json
-Refuses to run unless the newest prereg tag is >= prereg-v2.2 and HEAD contains it (graveyard.gate), and the
+Refuses to run unless the newest prereg tag is >= prereg-v2.3 and HEAD contains it (graveyard.gate), and the
 staged pull (scripts/staged_pull.py) has stopped and finalized.
 """
 from __future__ import annotations
@@ -73,7 +73,8 @@ def main() -> None:
     prov = {"git_commit": git("rev-parse", "HEAD"), "prereg_v1": git("rev-list", "-n", "1", "prereg-v1"),
             "prereg_v2": git("rev-list", "-n", "1", "prereg-v2"),
             "prereg_v2_1": git("rev-list", "-n", "1", "prereg-v2.1"),
-            "prereg_v2_2": git("rev-list", "-n", "1", "prereg-v2.2"), "prereg_newest": newest}
+            "prereg_v2_2": git("rev-list", "-n", "1", "prereg-v2.2"),
+            "prereg_v2_3": git("rev-list", "-n", "1", "prereg-v2.3"), "prereg_newest": newest}
     meta = build_report(uni, load, cal, config.RESULTS_DIR, args.n_boot, args.quick, prov, sol, sol_pool,
                         ulog=ulog, sampling=sampling)
     print(json.dumps(meta, indent=2))

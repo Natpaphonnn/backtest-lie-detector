@@ -199,6 +199,11 @@ def build_report(uni_full: pd.DataFrame, load: Callable[[dict], pd.DataFrame], c
         ff = _restrict(run(rule, cost_model(cal_age, "q50", flat_fee_pct=0.25), hs), _keep(bl))
         if all(len(t) for t in ff.values()):
             wfs.append(waterfall(ff, rs, alive_col).assign(rule=rule.id, size_usd=hs, variant="flat_fee_0.25"))
+        v22 = cal_age.get("sensitivity_v2_2") or {}
+        if v22.get("buckets"):  # prereg §13.3: as-registered v2.2 k, same pools as the primary
+            kv = _restrict(run(rule, cost_model(v22, "q50"), hs), _keep(bl))
+            if all(len(t) for t in kv.values()):
+                wfs.append(waterfall(kv, rs, alive_col).assign(rule=rule.id, size_usd=hs, variant="k_v2_2"))
         if sol_ohlcv is not None and len(sol_ohlcv):
             sr = {lag: sol_relative(t, sol_ohlcv) for lag, t in bl.items()}
             wfs.append(waterfall(sr, rs, alive_col).assign(rule=rule.id, size_usd=hs, variant="sol_relative"))

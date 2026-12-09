@@ -72,6 +72,22 @@ if require(data, "grid"):
                      hide_index=True, width="stretch")
         st.download_button("Download haircut.csv", hc.to_csv(index=False), "haircut.csv", "text/csv")
 
+    d1 = data.get("d1_sensitivity")
+    if d1 is not None and len(d1):
+        st.subheader("Does the alive threshold matter? (R4, headline size)")
+        st.markdown((data.get("headline") or {}).get("statements", {}).get("d1_data_informed", ""))
+        d1 = d1.assign(gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable), indicative=bool(r.indicative))
+                            for r in d1.itertuples()])
+        st.dataframe(d1.pivot_table(index=["definition", "n_survivors"], columns=["view", "metric"], values="gap",
+                                    aggfunc="first"), width="stretch")
+    terc = data.get("activity_terciles")
+    if terc is not None and len(terc):
+        with st.expander("Survivor gap by early-activity tercile (size-bias check, prereg §12.4)"):
+            st.dataframe(terc.assign(gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable))
+                                          for r in terc.itertuples()])[["tercile", "view", "metric", "gap",
+                                                                        "n_survivors", "n_all"]],
+                         hide_index=True, width="stretch")
+
     ex = data.get("executability")
     if ex is not None:
         with st.expander("Trades excluded because the size exceeded modelled pool depth"):

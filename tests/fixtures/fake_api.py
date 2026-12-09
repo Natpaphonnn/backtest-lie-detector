@@ -15,8 +15,10 @@ H = 3600
 WSOL = "So11111111111111111111111111111111111111112"
 USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
 SOL_POOL = "SolUsdcPool" + "z" * 30
-# reserve / 24h volume of the fake megafilter pools per age bucket (k by age, prereg §11.2)
-BUCKET_RATIO = {0: 0.05, 48: 0.2, 168: 0.5, 720: 1.0}
+# reserve / 24h volume of the fake megafilter pools per age bucket (k by age, prereg §12.5); the 24-48 h bucket
+# is deliberately thin (10 pools) so the merge rule is exercised
+BUCKET_RATIO = {0: 0.05, 6: 0.1, 24: 0.15, 48: 0.2, 168: 0.5, 720: 1.0}
+THIN_BUCKET_LO = 24
 
 
 class FakeResponse:
@@ -78,10 +80,17 @@ class FakeSession:
         if m := re.search(r"/pools/multi/([^/?]+)$", url):
             items = [_pool_json(self.pools[a], self.now) for a in m.group(1).split(",") if a in self.pools]
             return FakeResponse(200, {"data": items})
-        if (m := re.search(r"/pools/([^/]+)/ohlcv/(hour|day)$", url)) and m.group(1) != SOL_POOL:
+        if (m := re.search(r"/pools/([^/]+)/ohlcv/(hour|day|minute)$", url)) and m.group(1) != SOL_POOL:
             p = self.pools.get(m.group(1))
             if p is None:
                 return FakeResponse(404, {"errors": [{"status": "404"}]})
+            if m.group(2) == "minute":  # a trade every 2 min (alive) or every 6 min (others) for the first 4 h
+                step = 120 if p["kind"] == "alive" else 360
+                start = int(p["t0"].timestamp()) // 60 * 60
+                before = int(params.get("before_timestamp") or 2**62)
+                lim = int(params.get("limit", 100))
+                rows = [[t, 1, 1, 1, 1, 10.0] for t in range(start, start + 4 * H, step) if t <= before]
+                return FakeResponse(200, {"data": {"attributes": {"ohlcv_list": rows[-lim:][::-1]}}})
             if m.group(2) == "day":
                 # alive pools: $5k/day every day up to last_trade; dead pools: trading days only until last_trade
                 first = p["t0"].floor("D")
@@ -109,11 +118,11 @@ class FakeSession:
                 items = [_pool_json(p, self.now) for p in self.pools.values()
                          if p["kind"] == "alive" and lo <= p["t0"] <= hi]
                 return FakeResponse(200, {"data": items if page == 1 else []})
-            if page > 2:
+            if page > 3 or (int(amin) == THIN_BUCKET_LO and page > 1):
                 return FakeResponse(200, {"data": []})
             ratio = BUCKET_RATIO[int(amin)]
             items = []
-            for j in range(20):
+            for j in range(10 if int(amin) == THIN_BUCKET_LO else 20):
                 vol = 10_000.0 * (1 + j)
                 items.append({"id": f"solana_Mf{int(amin)}_{page}_{j}", "type": "pool",
                               "attributes": {"address": f"Mf{int(amin)}_{page}_{j}",
@@ -141,8 +150,10 @@ class FakeSession:
             return FakeResponse(200, {"data": {"attributes": {"ohlcv_list": rows[-limit:][::-1]}}})
         if "/trades/range" in url:
             t = pd.Timestamp(params["from"], tz="UTC")
+            # pools trade from launch until their last candle (dead) or for the whole cohort period (alive)
             items = [{"attributes": {"pool_address": p["address"], "pool_dex": "pumpswap"}}
-                     for p in self.pools.values() if t - pd.Timedelta(24, unit="h") <= p["t0"] <= t]
+                     for p in self.pools.values()
+                     if p["t0"] - pd.Timedelta(1, unit="min") <= t <= p["t0"] + pd.Timedelta(len(p["price"]), unit="h")]
             items.append({"attributes": {"pool_address": "OldPool" + "q" * 30, "pool_dex": "pumpswap"}})
             return FakeResponse(200, {"data": items, "meta": {"next_cursor": None}})
         if url.endswith("/new_pools"):

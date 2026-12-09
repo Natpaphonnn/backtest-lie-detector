@@ -1,12 +1,13 @@
 import altair as alt
+import pandas as pd
 import streamlit as st
 
 from app.common import attribution, load_results, pct_plain, provenance, require, risk_note
 
 st.title("The graveyard")
 st.markdown("Every Solana pool in the launch cohort, alive or dead. Pools were found by sampling random minutes of "
-            "SOL trading in Apr–Jun 2025 and taking every pool under 24 h old seen in that minute, so dead pools "
-            "are found as easily as live ones.")
+            "SOL trading in Apr–Jun 2025 and taking every pool seen there before its first decision time "
+            "(2–3 h after launch), so a pool's later fate plays no part in whether it is found.")
 
 data = load_results()
 if require(data, "universe_public"):
@@ -21,8 +22,15 @@ if require(data, "universe_public"):
         c4.metric("Returned by a megafilter pull today", pct_plain(h["naive_universe_share"]),
                   help=f"alive pools: {pct_plain(h.get('naive_share_alive'))}, "
                        f"dead pools: {pct_plain(h.get('naive_share_dead'))}")
-    st.caption("Alive = ≥ $1k traded in the 30 days before the snapshot and ≥ $1k reserve. "
-               + ((h.get("statements") or {}).get("d1_data_informed", "")))
+    st.caption(h.get("d1_tooltip") or "Alive = ≥ $1k traded in the 30 days before the snapshot and ≥ $1k reserve.")
+    if (h.get("megafilter_finding") or {}).get("text"):
+        mf = h["megafilter_finding"]
+        st.markdown(f"**{mf['text']}** (95% CI for the dead-pool share: {pct_plain(mf['dead']['ci_low'])}–"
+                    f"{pct_plain(mf['dead']['ci_high'])}, resampling sampling windows.) Megafilter is a discovery "
+                    "tool for live pools; CoinGecko's trades and OHLCV endpoints still hold the dead pools' history, "
+                    "which is what makes this analysis possible.")
+    st.caption(f"Missing pools (no price history; a lower bound): {h.get('missing_pools_lower_bound', 0)} · "
+               f"discovered pools CoinGecko could not resolve: {h.get('unresolved_discovered_pools', 0)}.")
 
     by = (uni.groupby("stratum").agg(pools=("pool_address", "size"), alive=("alive", "sum"))
           .assign(dead_share=lambda d: 1 - d.alive / d.pools).reset_index())
@@ -43,8 +51,9 @@ if require(data, "universe_public"):
     if data.get("cohort") is not None:
         st.download_button("Download the cohort (cohort.csv: addresses and status, no prices)",
                            data["cohort"].to_csv(index=False), "cohort.csv", "text/csv")
-    log = data.get("sampling_log_summary")
-    if log is not None:
+    samp = data.get("sampling_summary") or {}
+    log = pd.DataFrame(samp.get("sampling_log", [])) if samp.get("sampling_log") else data.get("sampling_log_summary")
+    if log is not None and len(log):
         with st.expander("Sampling log (why candidates were kept or dropped)"):
             st.dataframe(log, hide_index=True, width="stretch")
     provenance(data)

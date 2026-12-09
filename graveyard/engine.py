@@ -6,8 +6,9 @@ Timing conventions (no look-ahead):
 - `lag_bars` (prereg §10.1) delays every fill (entry, TP/SL, time exit) by that many hourly bars.
 - TP/SL are checked on closes; their fill is at the next candle's open.
 - Time exits fill at the open of the first candle with ts >= exit time.
-- If no later candle exists (pool stopped trading), exit at close of the last candle L with fee+slippage at L
-  ("dead while held"); variant `dead_exit="total_loss"` books -100% when the pool is dead at snapshot.
+- If no later candle exists (pool stopped trading), exit at close of the last candle L with fee+slippage at L;
+  "stopped trading before exit" is defined from candles only (prereg §12.11). Variant `dead_exit="total_loss"`
+  books -100% when the pool is dead at snapshot and there was no later candle (§10).
 """
 from __future__ import annotations
 
@@ -94,31 +95,55 @@ def _signal_time(rule: Rule, ts, o, h, c, vol_cum, t0s: int, tds: int) -> int | 
     raise ValueError(f"unknown rule {rule.id}")
 
 
+def _arrays(ohlcv: pd.DataFrame):
+    df = ohlcv.sort_values("ts")
+    ts = df["ts"].to_numpy(dtype="int64")
+    o, h, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "close"))
+    vol_cum = np.concatenate([[0.0], np.cumsum(df["volume_usd"].to_numpy(float))])
+    return ts, o, h, c, vol_cum
+
+
+def _entry(pool: dict, ts, o, h, c, vol_cum, rule: Rule, lag_bars: int):
+    """Entry fill index, signal time, V24 and pool age at the fill; None if the rule never enters."""
+    t0 = pd.Timestamp(pool["pool_created_at"])
+    t0s, tds = int(t0.timestamp()), int(decision_time(t0).timestamp())
+    sig_t = _signal_time(rule, ts, o, h, c, vol_cum, t0s, tds)
+    if sig_t is None:
+        return None
+    f = int(np.searchsorted(ts, sig_t + int(lag_bars) * H, side="left"))
+    if f >= len(ts) or not o[f] > 0:
+        return None  # signal but no trade after (lagged) signal time -> no entry possible
+    return f, sig_t, t0s, _v24_before(ts, vol_cum, int(ts[f])), (int(ts[f]) - t0s) / H
+
+
+def entry_check(pool: dict, ohlcv: pd.DataFrame, rule: Rule, cm: CostModel, size_usd: float = 500.0,
+                lag_bars: int = 0) -> dict | None:
+    """Entry-time fields only (prereg §12.2 stopping count): does the rule enter, and is the order executable?
+    No exit is simulated and no return is computed."""
+    if ohlcv is None or ohlcv.empty:
+        return None
+    ts, o, h, c, vol_cum = _arrays(ohlcv)
+    e = _entry(pool, ts, o, h, c, vol_cum, rule, lag_bars)
+    if e is None:
+        return None
+    _, _, _, v24_in, age_in = e
+    q_in = cm.quote_reserve(v24_in, age_in)
+    return {"entered": True, "q_entry_usd": q_in, "executable": bool(size_usd <= q_in)}
+
+
 def backtest_pool(pool: dict, ohlcv: pd.DataFrame, rule: Rule, cm: CostModel, size_usd: float = 500.0,
                   dead_exit: str = "last_price", lag_bars: int = 0) -> dict | None:
     """Run one rule on one pool. Returns a trade record, or None if the rule never entered."""
     if ohlcv is None or ohlcv.empty:
         return None
-    df = ohlcv.sort_values("ts")
-    ts = df["ts"].to_numpy(dtype="int64")
-    o, h, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "close"))
-    vol_cum = np.concatenate([[0.0], np.cumsum(df["volume_usd"].to_numpy(float))])
-    t0 = pd.Timestamp(pool["pool_created_at"])
-    t0s, tds = int(t0.timestamp()), int(decision_time(t0).timestamp())
+    ts, o, h, c, vol_cum = _arrays(ohlcv)
     fee_pct = pool.get("pool_fee_pct")
-
-    sig_t = _signal_time(rule, ts, o, h, c, vol_cum, t0s, tds)
-    if sig_t is None:
+    e = _entry(pool, ts, o, h, c, vol_cum, rule, lag_bars)
+    if e is None:
         return None
+    f, sig_t, t0s, v24_in, age_in = e
     lag_s = int(lag_bars) * H  # prereg §10.1: fills delayed by `lag_bars` hourly bars
-    f = int(np.searchsorted(ts, sig_t + lag_s, side="left"))
-    if f >= len(ts):
-        return None  # signal but no trade after (lagged) signal time -> no entry possible
     entry_mid = o[f]
-    if not entry_mid > 0:
-        return None
-    v24_in = _v24_before(ts, vol_cum, int(ts[f]))
-    age_in = (int(ts[f]) - t0s) / H
     buy = execute_buy(size_usd, entry_mid, v24_in, fee_pct, cm, age_in)
     q_in = cm.quote_reserve(v24_in, age_in)
 
@@ -148,9 +173,8 @@ def backtest_pool(pool: dict, ohlcv: pd.DataFrame, rule: Rule, cm: CostModel, si
             else:
                 exit_idx, exit_reason, exit_at_open = len(ts) - 1, hit + "_no_next_trade", False
             break
-    if exit_idx is None:  # ran out of candles while holding
-        exit_idx, exit_at_open = len(ts) - 1, False
-        exit_reason = "died_while_held" if not pool.get("alive", True) else "no_trades_in_window"
+    if exit_idx is None:  # no candle at or after the planned exit: the pool stopped trading while held
+        exit_idx, exit_at_open, exit_reason = len(ts) - 1, False, "stopped_trading"
 
     if exit_at_open:
         exit_mid, fill_t = o[exit_idx], int(ts[exit_idx])
@@ -172,8 +196,8 @@ def backtest_pool(pool: dict, ohlcv: pd.DataFrame, rule: Rule, cm: CostModel, si
         "rule": rule.id, "lag_bars": int(lag_bars), "signal_ts": to_ts(sig_t), "entry_ts": to_ts(ts[f]),
         "entry_mid": entry_mid, "exit_trigger_ts": to_ts(trigger_t) if trigger_t is not None else pd.NaT,
         "exit_ts": to_ts(fill_t), "exit_mid": exit_mid, "exit_reason": exit_reason,
-        "stopped_trading_before_exit": (not exit_at_open) and exit_reason != "no_trades_in_window"
-                                        and not pool.get("alive", True),
+        # prereg §12.11: candles only -- no candle at or after the planned exit (time exit or TP/SL trigger)
+        "stopped_trading_before_exit": not exit_at_open,
         "size_usd": size_usd, "proceeds_usd": proceeds, "ret_net": proceeds / size_usd - 1.0, "ret_gross": ret_gross,
         "fee_pct": cm.fee_frac(fee_pct) * 100, "v24_entry_usd": v24_in, "v24_exit_usd": v24_out,
         "q_entry_usd": q_in, "q_exit_usd": cm.quote_reserve(v24_out, age_out),

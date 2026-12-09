@@ -2,8 +2,8 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import (RULE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance, require,
-                        risk_note)
+from app.common import (NAIVE_LABELS, RULE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
+                        require, risk_note)
 
 st.title("Backtest Lie Detector")
 st.markdown("#### How much of your Solana backtest is real?")
@@ -13,7 +13,9 @@ if require(data, "waterfall", "grid", "shapley"):
     wf, grid, shap = data["waterfall"], data["grid"], data["shapley"]
     prim = wf[wf.variant == "primary"]
     combos = sorted({(r, s) for r, s in zip(prim.rule, prim.size_usd)})
-    default = combos.index(("R4", 500.0)) if ("R4", 500.0) in combos else 0
+    hd = data.get("headline") or {}
+    hsize = float(hd.get("headline_size_usd", 500.0))
+    default = combos.index(("R4", hsize)) if ("R4", hsize) in combos else 0
 
     left, right = st.columns([3, 1])
     with right:
@@ -45,6 +47,14 @@ if require(data, "waterfall", "grid", "shapley"):
                     f"from **{pct(h.get('mean_all'))}** to **{pct(h.get('mean_without_top5'))}**.")
     with left:
         st.markdown(sentence)
+        ne = w["not_executable_share"].iloc[0] if "not_executable_share" in w else None
+        note = (f"Naive universe: **{NAIVE_LABELS.get(hd.get('naive_universe'), hd.get('naive_universe'))}** "
+                "(fixed order, prereg §12.3)")
+        if ne is not None and pd.notna(ne):
+            note += f" · **{pct_plain(ne)}** of entries larger than modelled pool depth were excluded (not executable)"
+        if hsize != 500.0 and size == hsize:
+            note += " · headline size is $100 because over half of $500 trades were not executable (prereg §12.9)"
+        st.caption(note)
 
         # waterfall: floating bars between consecutive levels; fragility bars hatched-look (dashed outline)
         bars, prev = [], None
@@ -111,14 +121,29 @@ if require(data, "waterfall", "grid", "shapley"):
         "Range over orders": [f"{pct(r.whisker_min)} … {pct(r.whisker_max)}" for r in s.itertuples()]}),
         hide_index=True, width="stretch")
 
+    st.subheader("Survivors vs everyone: mean and median")
+    g = grid[(grid.rule == rule) & (grid.size_usd == size) & (grid.k_q == "q50") & (grid.universe == "gap")
+             & (grid["drop"] == "0") & grid.metric.isin(["mean", "median"])]
+    rows = []
+    for (costs, lag), sub in g.groupby(["costs", "lag_bars"]):
+        if (costs, lag) not in ((False, 0), (True, 1)):
+            continue
+        r = {m: sub[sub.metric == m].iloc[0] for m in ("mean", "median") if (sub.metric == m).any()}
+        rows.append({"view": "gross, on time" if not costs else "net, 1 h late",
+                     **{f"{m} gap [95% CI]": fmt_est(x.estimate, x.ci_low, x.ci_high, x.estimable,
+                                                    indicative=x.indicative) for m, x in r.items()}})
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+
     uni = data.get("universe_public")
     if uni is not None:
         c1, c2, c3 = st.columns(3)
         c1.metric("Pools in cohort", f"{len(uni):,}")
-        c2.metric("Dead at snapshot", pct_plain(1 - uni["alive"].mean()))
-        h = data.get("headline") or {}
-        if h.get("naive_universe_share") is not None:
-            c3.metric("Visible to a default megafilter pull", pct_plain(h["naive_universe_share"]))
+        c2.metric("Dead at snapshot", pct_plain(1 - uni["alive"].mean()), help=hd.get("d1_tooltip"))
+        if hd.get("naive_universe_share") is not None:
+            c3.metric("Visible to a default megafilter pull", pct_plain(hd["naive_universe_share"]))
+        if (hd.get("megafilter_finding") or {}).get("text"):
+            st.caption(hd["megafilter_finding"]["text"])
     provenance(data)
 
 attribution()

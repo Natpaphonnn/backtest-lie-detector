@@ -42,9 +42,11 @@ def test_universe_survival_and_naive_share(run):
     assert snap is not None and str(snap["snapshot_at"].iloc[0]) == str(uni["snapshot_at"].iloc[0])
 
 
-def test_k_by_age_calibration(run):
+def test_k_by_age_calibration_merges_thin_bucket(run):
     b = run["calibration"]["buckets"]
-    assert [round(b[k]["q50"], 3) for k in ("0-2d", "2-7d", "7-30d", "30d+")] == [0.05, 0.2, 0.5, 1.0]
+    assert {k: round(b[k]["q50"], 3) for k in b} == {"0-6h": 0.05, "6-24h": 0.1, "24-48h": 0.2, "2-7d": 0.2,
+                                                     "7-30d": 0.5, "30d+": 1.0}
+    assert b["24-48h"]["n_own"] == 10 and b["24-48h"]["merged_with"] == ["2-7d"] and b["24-48h"]["n"] == 70
 
 
 def test_backtests_use_cache_only_and_write_public_files(run):
@@ -70,7 +72,7 @@ def test_waterfall_and_attribution_consistent(run):
     sh = pd.read_parquet(run["results"] / "shapley.parquet")
     s = sh[(sh.rule == "R4") & (sh.size_usd == 500.0) & (sh.variant == "primary")]
     assert s.shapley_estimate.sum() == pytest.approx(honest_minus_naive)
-    assert {"primary", "alive_t90", "pool_bootstrap", "dead_exit_total_loss", "k_q25", "k_q75", "flat_fee_0.25",
+    assert {"primary", "naive_alive_t90", "naive_in_megafilter", "pool_bootstrap", "dead_exit_total_loss", "k_q25", "k_q75", "flat_fee_0.25",
             "sol_relative"} <= set(wf.variant)
     # dead pools make the hold baseline worse in this synthetic cohort
     assert lv.delta_estimate.iloc[1] < 0
@@ -98,26 +100,71 @@ def test_grid_has_fragility_and_indicative_flags(run):
 def test_headline_and_meta(run):
     h = json.loads((run["results"] / "headline.json").read_text())
     assert h["naive_share_alive"] == 1.0 and h["naive_share_dead"] == 0.0
-    assert "d1_data_informed" in h["statements"] and "ci_scope" in h["statements"]
+    mf = h["megafilter_finding"]
+    assert mf["dead"]["k"] == 0 and mf["alive"]["k"] == N_ALIVE and "no longer trade" in mf["text"]
+    assert mf["alive"]["ci_low"] <= 1.0 <= mf["alive"]["ci_high"] + 1e-12
+    assert "d1_data_informed" in h["statements"] and "No strategy result had been seen" in h["statements"]["d1_data_informed"]
+    assert h["d1_tooltip"].startswith("Alive = ≥ $1k volume")
+    # §12.3 naive universe: D1 has >= 30 survivors in the headline waterfall -> D1 leads
+    assert h["naive_universe"] == "alive" and h["naive_universe_n"]["alive"] >= 30
+    # §12.12 missing pools come from the sampling log (1 synthetic no_ohlcv row) + unresolved reported separately
+    assert h["missing_pools_lower_bound"] == 1 and h["unresolved_discovered_pools"] == 3
     m = run["meta"]
     assert m["sol_reference_pool"].startswith("SolUsdcPool") and m["n_alive"] == N_ALIVE
 
 
-def test_discover_trades_keeps_only_young_cohort_pools(tmp_path, monkeypatch):
-    sess = FakeSession(pd.Timestamp.now(tz="UTC"), fail_first=False, n_alive=2, n_dead=2, n_tiny=0)
+def test_secondaries_written(run):
+    res = run["results"]
+    d1 = pd.read_csv(res / "d1_sensitivity.csv")
+    assert {"alive_v1_literal", "alive_100", "alive_1000", "alive_10000", "alive_t90"} <= set(d1.definition)
+    assert {"mean", "median"} == set(d1.metric)
+    terc = pd.read_csv(res / "activity_terciles.csv")
+    assert set(terc.tercile) == {"low", "mid", "high"}
+    wf = pd.read_parquet(res / "waterfall.parquet")
+    ipw = wf[wf.variant == "ipw"]
+    assert len(ipw) == 4 and (ipw.kind == "level").all()            # IPW: levels only, no fragility bars
+    prim = wf[wf.variant == "primary"]
+    assert prim["not_executable_share"].notna().all() and "one_lag_only_pools" in prim
+
+
+def test_waterfall_uses_pools_trading_under_both_lags(run):
+    tp = pd.read_parquet(run["results"] / "trades_public.parquet")
+    for (rule, size), g in tp.groupby(["rule", "size_usd"]):
+        assert set(g[g.lag_bars == 0].pool_address) == set(g[g.lag_bars == 1].pool_address)
+        assert g["executable"].all()
+
+
+def test_discover_trades_keeps_only_pre_td_cohort_pools(tmp_path, monkeypatch):
+    sess = FakeSession(pd.Timestamp.now(tz="UTC"), fail_first=False, n_alive=3, n_dead=2, n_tiny=0)
     f = Fetcher(client=OnchainClient(rpm=10_000, session=sess), cache=Cache(tmp_path))
-    first_t0 = min(p["t0"] for p in sess.pools.values())
-    window = (first_t0 + pd.Timedelta(2, unit="h")).floor("min")
+    t0s = sorted(p["t0"] for p in sess.pools.values())
+    # window 30 min after the 3rd launch: pools 1-3 trade then; only those still before their own T_d qualify
+    window = (t0s[2] + pd.Timedelta(30, unit="min")).floor("min")
     monkeypatch.setattr("graveyard.universe.sample_minutes", lambda n=200: [window])
     cand = discover_trades(f, n_windows=1)
-    expected = {a for a, p in sess.pools.items() if window - pd.Timedelta(24, unit="h") <= p["t0"] <= window}
-    assert set(cand["pool_address"]) == expected and "OldPool" + "q" * 30 not in set(cand["pool_address"])
-    assert (cand["stratum"] == "pumpswap").all()
+    from graveyard.universe import decision_time
+    expected = {a for a, p in sess.pools.items()
+                if p["t0"] <= window + pd.Timedelta(1, unit="min") and window < decision_time(p["t0"])
+                and p["t0"] <= window <= p["t0"] + pd.Timedelta(len(p["price"]), unit="h")}
+    assert set(cand["pool_address"]) == expected and len(expected) >= 1
+    assert all(window < decision_time(t) for t in cand["pool_created_at"])
+    assert "OldPool" + "q" * 30 not in set(cand["pool_address"])
 
 
 def test_too_few_survivors_is_not_estimable(tmp_path):
     r = run_fake_pipeline(tmp_path, n_boot=50, quick=True, n_alive=10, n_dead=40, n_tiny=0)
     wf = pd.read_parquet(r["results"] / "waterfall.parquet")
-    p = wf[(wf.variant == "primary") & (wf.rule == "R4") & (wf.kind == "level")].sort_values("step")
+    p = wf[(wf.variant == "primary") & (wf.rule == "R4") & (wf.size_usd == 500.0) & (wf.kind == "level")].sort_values("step")
     assert not p.estimable.iloc[0] and pd.isna(p.estimate.iloc[0])   # survivors-only naive: n=10 < 30
     assert p.estimable.iloc[1:].all()                                # full-cohort steps: n=50
+    h = json.loads((r["results"] / "headline.json").read_text())
+    assert h["naive_universe"] is None                               # §12.3 order exhausted -> fallback headline
+    assert "share_stopped_before_exit" in h
+
+
+def test_headline_size_drops_to_100_when_most_500_trades_not_executable(tmp_path):
+    thin = {"buckets": {lb: {"n": 60, "n_own": 60, "merged_with": [], "q25": 1e-4, "q50": 1e-4, "q75": 1e-4}
+                        for lb in ("0-6h", "6-24h", "24-48h", "2-7d", "7-30d", "30d+")}}
+    r = run_fake_pipeline(tmp_path, n_boot=20, quick=True, cal_override=thin, n_alive=6, n_dead=6, n_tiny=0)
+    h = json.loads((r["results"] / "headline.json").read_text())
+    assert h["not_executable_share_at_500"] > 0.5 and h["headline_size_usd"] == 100.0

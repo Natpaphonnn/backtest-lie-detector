@@ -8,7 +8,8 @@ plus secondaries for R4 $500: alive at t0+90d, per-pool bootstrap, dead exit = -
 PUBLIC outputs (data/results/, committed — aggregates only, no prices or candles):
   grid.parquet, waterfall.parquet, trades_public.parquet, cohort.csv, haircut.csv, headline.json,
   universe_public.parquet, survivor_gap_v1.parquet, run_meta.json
-Refuses to run unless the prereg-v2 tag exists and prereg §9 logs the §2.3 decision.
+Refuses to run unless the newest prereg tag is >= prereg-v2.2 and HEAD contains it (graveyard.gate), and the
+staged pull (scripts/staged_pull.py) has stopped and finalized.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from graveyard import config  # noqa: E402
 from graveyard.cache import Cache  # noqa: E402
+from graveyard.gate import check_gate  # noqa: E402
 from graveyard.report import build_report  # noqa: E402
 from graveyard.universe import DATA_DAYS_AFTER_LAUNCH  # noqa: E402
 
@@ -38,12 +40,17 @@ def main() -> None:
     ap.add_argument("--quick", action="store_true", help="primary k and $500 only (dev)")
     args = ap.parse_args()
 
-    if not git("tag", "-l", "prereg-v2.1"):
-        sys.exit("prereg-v2.1 tag missing — tag the amendment before the first real backtest.")
+    newest = check_gate(config.ROOT)
     if "§2.3 decision:" not in (config.ROOT / "notes" / "prereg.md").read_text():
         sys.exit("prereg §9 has no '§2.3 decision:' entry yet.")
+    summary_path = config.RESULTS_DIR / "sampling_summary.json"
+    if not summary_path.exists() or not json.loads(summary_path.read_text()).get("stopped"):
+        sys.exit("the staged pull has not stopped/finalized (prereg §12.2) — run scripts/staged_pull.py first.")
+    sampling = json.loads(summary_path.read_text())
 
     uni = pd.read_parquet(config.WORK_DIR / "universe.parquet")
+    ulog_path = config.WORK_DIR / "universe_log.parquet"
+    ulog = pd.read_parquet(ulog_path) if ulog_path.exists() else None
     cal = json.loads((config.RESULTS_DIR / "calibration_age.json").read_text())
     sol_path = config.WORK_DIR / "sol_ohlcv.parquet"
     sol = pd.read_parquet(sol_path) if sol_path.exists() else None
@@ -65,8 +72,10 @@ def main() -> None:
 
     prov = {"git_commit": git("rev-parse", "HEAD"), "prereg_v1": git("rev-list", "-n", "1", "prereg-v1"),
             "prereg_v2": git("rev-list", "-n", "1", "prereg-v2"),
-            "prereg_v2_1": git("rev-list", "-n", "1", "prereg-v2.1")}
-    meta = build_report(uni, load, cal, config.RESULTS_DIR, args.n_boot, args.quick, prov, sol, sol_pool)
+            "prereg_v2_1": git("rev-list", "-n", "1", "prereg-v2.1"),
+            "prereg_v2_2": git("rev-list", "-n", "1", "prereg-v2.2"), "prereg_newest": newest}
+    meta = build_report(uni, load, cal, config.RESULTS_DIR, args.n_boot, args.quick, prov, sol, sol_pool,
+                        ulog=ulog, sampling=sampling)
     print(json.dumps(meta, indent=2))
 
 

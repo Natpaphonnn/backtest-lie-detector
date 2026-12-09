@@ -14,9 +14,10 @@ DEFAULT_FEE_PCT = 0.25        # % per side when the pool reports no fee
 NETWORK_FEE_USD = 0.05        # per swap (network + priority fee assumption)
 
 
-# Pool-age buckets for k (prereg §11.2): (label, min_age_h inclusive, max_age_h exclusive or None)
+# Pool-age buckets for k (prereg §12.5, replacing §11.2): (label, min_age_h inclusive, max_age_h exclusive or None)
 AGE_BUCKETS: tuple[tuple[str, float, float | None], ...] = (
-    ("0-2d", 0.0, 48.0), ("2-7d", 48.0, 168.0), ("7-30d", 168.0, 720.0), ("30d+", 720.0, None))
+    ("0-6h", 0.0, 6.0), ("6-24h", 6.0, 24.0), ("24-48h", 24.0, 48.0), ("2-7d", 48.0, 168.0),
+    ("7-30d", 168.0, 720.0), ("30d+", 720.0, None))
 
 
 def age_bucket(age_h: float) -> str:

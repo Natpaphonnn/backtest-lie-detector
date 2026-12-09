@@ -42,7 +42,7 @@ def test_dead_pool_exit_at_last_price_minus_slippage():
     o = bars([1.0, 1.0, 1.0, 0.9, 0.8, 0.5, 0.3, 0.2, 0.1, 0.05], vol=2_000.0)
     cm = CostModel(k=2.0, network_fee_usd=0.05, default_fee_pct=0.25)
     tr = backtest_pool(pool(alive=False, fee=0.25), o, RULES["R4"], cm, size_usd=500)
-    assert tr["exit_reason"] == "died_while_held"
+    assert tr["exit_reason"] == "stopped_trading" and tr["stopped_trading_before_exit"]
     assert tr["exit_mid"] == pytest.approx(0.05)                       # last close
     assert tr["exit_ts"] == pd.Timestamp(BASE + 10 * H, unit="s", tz="UTC")  # close time of last candle
     # recompute expected proceeds by hand from the cost model
@@ -60,11 +60,35 @@ def test_dead_pool_total_loss_variant():
     assert tr["proceeds_usd"] == 0.0 and tr["ret_net"] == -1.0
 
 
-def test_alive_pool_running_out_of_data_is_not_labelled_dead():
+def test_stopped_trading_is_candle_only_but_total_loss_needs_dead_label():
+    # prereg §12.11: an alive-today pool that went quiet before the planned exit still "stopped trading";
+    # the -100% variant (§10) applies only to pools dead at snapshot
     o = bars([1.0, 1.0, 1.0, 1.2])
     tr = backtest_pool(pool(alive=True), o, RULES["R4"], NOFEE, dead_exit="total_loss")
-    assert tr["exit_reason"] == "no_trades_in_window"
+    assert tr["exit_reason"] == "stopped_trading" and tr["stopped_trading_before_exit"]
     assert tr["proceeds_usd"] > 0
+
+
+def test_tp_with_next_candle_is_not_stopped_even_if_dead_today():
+    from graveyard.engine import with_params
+    o = bars([1.0, 1.0, 1.0, 2.0, 2.1, 2.2])
+    tr = backtest_pool(pool(alive=False), o, with_params(RULES["R4"], tp=0.5), NOFEE)
+    assert tr["exit_reason"] == "tp" and not tr["stopped_trading_before_exit"]
+    o2 = bars([1.0, 1.0, 1.0, 2.0])                       # TP triggered on the last candle: no fill after
+    tr2 = backtest_pool(pool(alive=True), o2, with_params(RULES["R4"], tp=0.5), NOFEE)
+    assert tr2["exit_reason"] == "tp_no_next_trade" and tr2["stopped_trading_before_exit"]
+
+
+def test_entry_check_matches_backtest_entry_without_exit():
+    from graveyard.engine import entry_check
+    o = bars([1.0] * 10, vol=1_000.0)
+    cm = CostModel(k=1.0)
+    for lag in (0, 1):
+        e = entry_check(pool(), o, RULES["R4"], cm, 500, lag)
+        tr = backtest_pool(pool(), o, RULES["R4"], cm, 500, lag_bars=lag)
+        assert e["q_entry_usd"] == pytest.approx(tr["q_entry_usd"]) and e["executable"] == tr["executable"]
+        assert set(e) == {"entered", "q_entry_usd", "executable"}        # no price or return fields
+    assert entry_check(pool(), o.iloc[:2], RULES["R4"], cm, 500, 1) is None  # no candle after T_d + 1 h
 
 
 def test_take_profit_fills_next_open():
@@ -153,7 +177,7 @@ def test_lag_with_no_later_trade_skips_entry():
 
 def test_executable_flag_uses_entry_reserve_and_pool_age():
     o = bars([1.0] * 10, vol=1_000.0)                       # V24 at entry (2 candles) = $2,000
-    cm = CostModel(k=1.0, k_by_age=(("0-2d", 1.0),))       # Q = 1.0 * 2000 / 2 = $1,000
+    cm = CostModel(k=1.0, k_by_age=(("0-6h", 1.0),))       # Q = 1.0 * 2000 / 2 = $1,000
     small = backtest_pool(pool(), o, RULES["R4"], cm, size_usd=500)
     big = backtest_pool(pool(), o, RULES["R4"], cm, size_usd=5_000)
     assert small["executable"] and not big["executable"]

@@ -120,7 +120,9 @@ def stat(trades: pd.DataFrame, rs: Resampler, col: str = "ret_net", survivors_on
     t = trades[trades[alive_col]] if survivors_only else trades
     r = t[col].to_numpy(float)
     w = rs.weights_for(t["pool_address"])
-    ones = np.ones((1, len(t)), dtype=np.int32)
+    pw = getattr(rs, "point_w", None)
+    ones = (pw[[rs.pos[a] for a in t["pool_address"]]][None, :] if pw is not None
+            else np.ones((1, len(t)), dtype=np.int32))
     if value == "median":
         point = float(_weighted_median(r, ones)[0]) if len(t) else np.nan
         return point, _weighted_median(r, w), len(t)
@@ -136,16 +138,61 @@ mean_stat = stat  # backwards-compatible name
 # ---------------------------------------------------------------- executability (§11.7)
 
 def executable_pairs(trades_by_lag: dict[int, pd.DataFrame]) -> tuple[dict[int, pd.DataFrame], dict]:
-    """Drop pools whose entry is not executable in ANY lag run, so every waterfall step uses the same pools.
-    Returns the filtered runs and counts."""
-    bad = set()
+    """§11.7 + §12.10: drop pools whose entry is not executable in ANY lag run, then keep only pools that trade
+    under every lag, so every waterfall step uses the same pools. Returns the filtered runs and counts."""
+    any_entry, bad = set(), set()
     for t in trades_by_lag.values():
-        if "executable" in t and len(t):
-            bad |= set(t.loc[~t["executable"], "pool_address"])
-    out = {lag: (t[~t["pool_address"].isin(bad)].copy() if len(t) else t) for lag, t in trades_by_lag.items()}
-    counts = {"not_executable_pools": len(bad),
+        if len(t):
+            any_entry |= set(t["pool_address"])
+            if "executable" in t:
+                bad |= set(t.loc[~t["executable"], "pool_address"])
+    keep = None
+    for t in trades_by_lag.values():
+        ids = set(t["pool_address"]) if len(t) else set()
+        keep = ids if keep is None else keep & ids
+    keep = (keep or set()) - bad
+    out = {lag: (t[t["pool_address"].isin(keep)].copy() if len(t) else t) for lag, t in trades_by_lag.items()}
+    n_any = len(any_entry)
+    counts = {"pools_with_entry": n_any, "not_executable_pools": len(bad),
+              "not_executable_share": (len(bad) / n_any) if n_any else float("nan"),
+              "one_lag_only_pools": len(any_entry - bad - keep), "waterfall_pools": len(keep),
               **{f"trades_lag{lag}": int(len(t)) for lag, t in out.items()}}
     return out, counts
+
+
+def with_pool_weights(rs: "Resampler", w_by_pool: dict) -> "Resampler":
+    """Copy of a resampler whose multiplicities are scaled by per-pool weights (§12.4 IPW secondary).
+    Use only for means without top-trade removal."""
+    new = object.__new__(Resampler)
+    new.__dict__.update(rs.__dict__)
+    wv = np.array([w_by_pool.get(a, 1.0) for a in rs.pools], dtype=float)
+    new.W = rs.W * wv[None, :]
+    new.point_w = wv
+    return new
+
+
+def share_ci(universe: pd.DataFrame, rs: "Resampler", col: str, mask: pd.Series) -> dict:
+    """Share of `col` (bool) within the masked pools, with a cluster-bootstrap CI (§12.13)."""
+    u = universe[mask.to_numpy()]
+    x = u[col].to_numpy(float)
+    w = rs.weights_for(u["pool_address"])
+    with np.errstate(invalid="ignore", divide="ignore"):
+        b = (w * x).sum(axis=1) / w.sum(axis=1)
+    lo, hi = np.nanquantile(b, [0.025, 0.975]) if len(u) else (np.nan, np.nan)
+    return {"k": int(x.sum()), "n": int(len(u)), "share": float(x.mean()) if len(u) else np.nan,
+            "ci_low": float(lo), "ci_high": float(hi)}
+
+
+NAIVE_ORDER = (("alive", "Alive today (D1)"), ("in_megafilter", "Returned by megafilter today"),
+               ("alive_t90", "Alive at t0 + 90 d"))
+
+
+def choose_naive_universe(n_by_col: dict) -> str | None:
+    """§12.3: first definition (in fixed order) with >= 30 survivors in the headline waterfall; None = fallback."""
+    for col, _ in NAIVE_ORDER:
+        if n_by_col.get(col, 0) >= MIN_N:
+            return col
+    return None
 
 
 # ---------------------------------------------------------------- switch combinations, waterfall, Shapley
@@ -190,7 +237,8 @@ def attribution(vals: dict[frozenset, tuple[float, np.ndarray, int]]) -> pd.Data
 WATERFALL_ORDER = ("dead_pools", "costs", "late_1h")  # fixed display order (§11.3)
 
 
-def waterfall(trades_by_lag: dict[int, pd.DataFrame], rs: Resampler, alive_col: str = "alive") -> pd.DataFrame:
+def waterfall(trades_by_lag: dict[int, pd.DataFrame], rs: Resampler, alive_col: str = "alive",
+              fragility: bool = True) -> pd.DataFrame:
     """Naive -> + dead pools -> + fees & slippage -> + 1 h late = honest, then fragility bars (honest minus
     top-5 / top-1% trades). Levels and step changes with paired bootstrap CIs; whiskers from all orderings."""
     vals = combo_values(trades_by_lag, rs, alive_col)
@@ -212,8 +260,9 @@ def waterfall(trades_by_lag: dict[int, pd.DataFrame], rs: Resampler, alive_col: 
         rows.append(row)
     honest = frozenset(CORRECTIONS)
     hp, hb, hn = vals[honest]
-    for drop, label in ((TOP_K, "Fragility: honest without the top-5 trades"),
-                        ("1pct", "Fragility: honest without the top 1% of trades")):
+    frag = ((TOP_K, "Fragility: honest without the top-5 trades"),
+            ("1pct", "Fragility: honest without the top 1% of trades")) if fragility else ()
+    for drop, label in frag:
         p, b, n = stat(trades_by_lag[1], rs, "ret_net", False, drop, alive_col)
         rows.append({"step": len(rows), "kind": "fragility", "label": label, "correction": None,
                      **_ci(b, p, n).as_dict(), **_ci(b - hb, p - hp, n).as_dict("delta_")})

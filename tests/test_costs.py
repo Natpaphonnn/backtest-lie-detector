@@ -69,14 +69,16 @@ def test_zero_volume_means_unsellable():
 
 def test_age_buckets_and_k_by_age():
     from graveyard.costs import age_bucket
-    assert [age_bucket(h) for h in (0, 47.9, 48, 167, 168, 719, 720, 5000)] == \
-        ["0-2d", "0-2d", "2-7d", "2-7d", "7-30d", "7-30d", "30d+", "30d+"]
-    cm = CostModel(k=1.0, k_by_age=(("0-2d", 0.01), ("2-7d", 0.1), ("7-30d", 0.5), ("30d+", 2.0)))
-    assert cm.k_at(10) == 0.01 and cm.k_at(100) == 0.1 and cm.k_at(1000) == 2.0 and cm.k_at(None) == 1.0
-    assert cm.quote_reserve(100_000, age_h=10) == pytest.approx(500.0)       # 0.01 * 100k / 2
+    assert [age_bucket(h) for h in (0, 5.9, 6, 23.9, 24, 47.9, 48, 167, 168, 719, 720, 5000)] == \
+        ["0-6h", "0-6h", "6-24h", "6-24h", "24-48h", "24-48h", "2-7d", "2-7d", "7-30d", "7-30d", "30d+", "30d+"]
+    cm = CostModel(k=1.0, k_by_age=(("0-6h", 0.01), ("6-24h", 0.05), ("24-48h", 0.08), ("2-7d", 0.1),
+                                    ("7-30d", 0.5), ("30d+", 2.0)))
+    assert cm.k_at(3) == 0.01 and cm.k_at(10) == 0.05 and cm.k_at(100) == 0.1 and cm.k_at(1000) == 2.0
+    assert cm.k_at(None) == 1.0
+    assert cm.quote_reserve(100_000, age_h=3) == pytest.approx(500.0)       # 0.01 * 100k / 2
     assert cm.quote_reserve(100_000, age_h=1000) == pytest.approx(100_000.0)
     # older pool, same volume -> deeper modelled liquidity -> cheaper round trip
-    young = execute_buy(500, 1.0, 100_000, 0.25, cm, age_h=10)
+    young = execute_buy(500, 1.0, 100_000, 0.25, cm, age_h=3)
     old = execute_buy(500, 1.0, 100_000, 0.25, cm, age_h=1000)
     assert old.tokens > young.tokens
 

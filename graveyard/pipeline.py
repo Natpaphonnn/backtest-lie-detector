@@ -76,10 +76,11 @@ def sol_reference(f: Fetcher, start: pd.Timestamp, end: pd.Timestamp) -> tuple[s
     return addr, f.ohlcv_window(addr, start.floor("h"), end, "hour", 1)
 
 
-def discover_trades(f: Fetcher, n_windows: int = U.FALLBACK_B_WINDOWS, pages: int = U.FALLBACK_B_PAGES) -> pd.DataFrame:
-    """Fallback B (prereg §9 D2): young cohort pools seen in wSOL trades in random one-minute windows."""
-    first_seen: dict[str, pd.Timestamp] = {}
-    for t in U.sample_minutes(n_windows):
+def scan_windows(f: Fetcher, windows, pages: int = U.FALLBACK_B_PAGES) -> tuple[pd.DataFrame, int]:
+    """wSOL trades in each one-minute window (cached per window). Returns (pool_address, pool_dex, window_start)
+    rows for stratum DEXes and the number of windows that hit the per-window trade limit (§12.6)."""
+    frames, n_trunc = [], 0
+    for t in windows:
         key = f"wsol_{int(t.timestamp())}"
         cached = f.cache.read("trades_window", key)
         if cached is None:
@@ -95,32 +96,63 @@ def discover_trades(f: Fetcher, n_windows: int = U.FALLBACK_B_WINDOWS, pages: in
                 if not cursor:
                     break
             cached = pd.DataFrame(rows, columns=["pool_address", "pool_dex"]).drop_duplicates()
+            cached["truncated"] = bool(cursor)
             f.cache.write("trades_window", key, cached, "/onchain/networks/solana/tokens/{wsol}/trades/range",
-                          {"window_start": t.isoformat(), "pages": pages})
-        for a, dex in zip(cached["pool_address"], cached["pool_dex"]):
-            if dex in U.DEX_TO_STRATUM and a not in first_seen:
-                first_seen[a] = t
-    log.info("fallback B: %d stratum-dex pools seen, calls=%d", len(first_seen), f.client.calls_made)
-    if not first_seen:
+                          {"window_start": t.isoformat(), "pages": pages, "truncated": bool(cursor)})
+        if "truncated" in cached and len(cached) and bool(cached["truncated"].iloc[0]):
+            n_trunc += 1
+        c = cached[cached["pool_dex"].isin(U.DEX_TO_STRATUM)]
+        frames.append(c[["pool_address", "pool_dex"]].assign(window_start=t))
+    seen = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=["pool_address", "pool_dex",
+                                                                                     "window_start"])
+    return seen, n_trunc
+
+
+def resolve(f: Fetcher, addresses, known: set) -> tuple[pd.DataFrame, list[str]]:
+    """pools/multi metadata for addresses not resolved before; returns (meta, unresolved addresses)."""
+    new = [a for a in dict.fromkeys(addresses) if a not in known]
+    if not new:
+        return pd.DataFrame(), []
+    meta = f.pools_multi(new)
+    got = set(meta["pool_address"]) if len(meta) else set()
+    return meta, [a for a in new if a not in got]
+
+
+def qualify(seen: pd.DataFrame, meta: pd.DataFrame) -> pd.DataFrame:
+    """§12.1: in-scope cohort pools whose discovering window is before their T_d; each pool is assigned its
+    earliest qualifying window (cluster = stratum x window)."""
+    if seen.empty or meta.empty:
         return pd.DataFrame()
-    meta = f.pools_multi(list(first_seen))
-    meta["window_start"] = meta["pool_address"].map(first_seen)
-    meta = meta[U.in_scope(meta)
-                & (meta["pool_created_at"] >= meta["window_start"] - U.YOUNG_MAX_AGE)
-                & (meta["pool_created_at"] <= meta["window_start"] + pd.Timedelta(1, unit="min"))
-                & (meta["pool_created_at"] >= U.COHORT_START) & (meta["pool_created_at"] < U.COHORT_END)].copy()
-    meta["stratum"] = meta["dex"].map(U.DEX_TO_STRATUM)
-    log.info("fallback B: %d young in-scope cohort pools", len(meta))
-    return meta.drop_duplicates("pool_address").reset_index(drop=True)
+    m = meta.drop_duplicates("pool_address")
+    m = m[U.in_scope(m)]
+    x = seen.merge(m, on="pool_address", how="inner")
+    if x.empty:
+        return pd.DataFrame()
+    ok = [U.qualifies(w, t0) for w, t0 in zip(x["window_start"], x["pool_created_at"])]
+    x = x[ok].sort_values(["pool_address", "window_start"]).drop_duplicates("pool_address")
+    x = x.drop(columns=["pool_dex"]).assign(stratum=lambda d: d["dex"].map(U.DEX_TO_STRATUM))
+    return x.reset_index(drop=True)
 
 
-def eligible(f: Fetcher, cand: pd.DataFrame, target: int, ulog: U.UniverseLog) -> pd.DataFrame:
+def discover_trades(f: Fetcher, n_windows: int = U.FALLBACK_B_WINDOWS, pages: int = U.FALLBACK_B_PAGES) -> pd.DataFrame:
+    """Fallback B (prereg §9 D2 as amended by §12.1): pre-T_d cohort pools seen in wSOL trades in random minutes."""
+    seen, _ = scan_windows(f, U.sample_minutes(n_windows), pages)
+    meta, _ = resolve(f, seen["pool_address"], set())
+    cand = qualify(seen, meta)
+    log.info("fallback B: %d pre-T_d in-scope cohort pools, calls=%d", len(cand), f.client.calls_made)
+    return cand
+
+
+def eligible(f: Fetcher, cand: pd.DataFrame, target: int | None, ulog: U.UniverseLog) -> pd.DataFrame:
+    """Eligibility (§2.4) for every candidate; `target=None` = no per-stratum cap (prereg §12.2)."""
     keep = []
+    if cand is None or cand.empty:
+        return pd.DataFrame()
     for stratum, grp in cand.groupby("stratum"):
         grp = U.shuffle_candidates(grp)
         n_ok = 0
         for _, row in grp.iterrows():
-            if n_ok >= target:
+            if target is not None and n_ok >= target:
                 break
             a, t0 = row["pool_address"], row["pool_created_at"]
             if not U.in_scope(pd.DataFrame([row])).iloc[0]:
@@ -145,16 +177,28 @@ def eligible(f: Fetcher, cand: pd.DataFrame, target: int, ulog: U.UniverseLog) -
     return pd.DataFrame(keep)
 
 
+class RelabelError(RuntimeError):
+    """Raised when labels would be taken at a different snapshot than the frozen S (prereg §12.7)."""
+
+
+def frozen_snapshot(f: Fetcher) -> pd.Timestamp | None:
+    d = f.cache.read("snapshot", "S")
+    return pd.Timestamp(d["snapshot_at"].iloc[0]) if d is not None and len(d) else None
+
+
 def survival(f: Fetcher, uni: pd.DataFrame, snapshot: pd.Timestamp | None = None) -> pd.DataFrame:
-    """Alive/dead at snapshot S (prereg §9 D1 primary, v1 literal for transparency) and at t0+90d (§10.5).
-    S is frozen at the full pull (§11.8) and written to the cache manifest."""
-    snapshot = snapshot or pd.Timestamp.now(tz="UTC")
+    """Alive/dead at snapshot S (prereg §9 D1 primary, v1 literal, §12.8 thresholds) and at t0+90d (§10.5),
+    all in one pass. S is frozen (§12.7): once set, labelling at any other time raises RelabelError."""
+    frozen = frozen_snapshot(f)
+    snapshot = pd.Timestamp(snapshot) if snapshot is not None else (frozen or pd.Timestamp.now(tz="UTC"))
+    if frozen is not None and snapshot != frozen:
+        raise RelabelError(f"snapshot S is frozen at {frozen.isoformat()}; refusing to relabel at {snapshot}")
     meta = f.pools_multi(uni["pool_address"].tolist())
     cur = meta.set_index("pool_address")[["reserve_usd", "volume_h24_usd", "pool_fee_pct"]].add_prefix("now_")
     uni = uni.drop(columns=[c for c in uni.columns if c.startswith("now_")], errors="ignore")
     uni = uni.join(cur, on="pool_address")
     uni["in_pools_multi"] = uni["pool_address"].isin(meta["pool_address"])
-    now_act = [f.daily_activity(a) for a in uni["pool_address"]]
+    now_act = [f.daily_activity(a, snapshot) for a in uni["pool_address"]]
     uni["last_trade_day"] = [d["last_trade_day"] for d in now_act]
     uni["vol30_now_usd"] = [d["vol_usd"] for d in now_act]
     uni["ohlcv_found"] = [d["found"] for d in now_act]
@@ -165,10 +209,35 @@ def survival(f: Fetcher, uni: pd.DataFrame, snapshot: pd.Timestamp | None = None
     uni["alive"] = [U.label_alive_vol(v, r) for v, r in zip(uni["vol30_now_usd"], uni["now_reserve_usd"])]
     uni["alive_v1_literal"] = [U.label_alive(d, r, snapshot) for d, r in zip(uni["last_trade_day"], uni["now_reserve_usd"])]
     uni["alive_t90"] = uni["vol30_t90_usd"] >= U.ALIVE_MIN_VOL30_USD
+    for thr in U.D1_SENSITIVITY_USD:  # §12.8
+        uni[f"alive_{int(thr)}"] = [U.label_alive_threshold(v, r, thr)
+                                    for v, r in zip(uni["vol30_now_usd"], uni["now_reserve_usd"])]
     uni["missing"] = ~uni["in_pools_multi"] & ~uni["ohlcv_found"]
-    f.cache.write("snapshot", "S", pd.DataFrame({"snapshot_at": [snapshot], "n_pools": [len(uni)]}),
-                  "survival snapshot (prereg §11.8)", {"snapshot_at": snapshot.isoformat()})
+    if frozen is None:
+        f.cache.write("snapshot", "S", pd.DataFrame({"snapshot_at": [snapshot], "n_pools": [len(uni)]}),
+                      "survival snapshot (prereg §12.7)", {"snapshot_at": snapshot.isoformat()})
     return uni
+
+
+def provisional_alive(f: Fetcher, df: pd.DataFrame) -> pd.Series:
+    """§12.2 stopping count only: D1 with 30-day volume to now and the reserve from discovery-time pools/multi.
+    Never used in any analysis (labels for analysis are taken once at S)."""
+    vols = [f.daily_activity(a)["vol_usd"] for a in df["pool_address"]]
+    return pd.Series([U.label_alive_vol(v, r) for v, r in zip(vols, df["reserve_usd"])], index=df.index)
+
+
+def pre_td_activity(f: Fetcher, uni: pd.DataFrame) -> pd.Series:
+    """§12.4: A = minutes with a trade in [t0, T_d) from minute OHLCV (empty minutes are skipped by the API)."""
+    out = []
+    for a, t0 in zip(uni["pool_address"], uni["pool_created_at"]):
+        t0 = pd.Timestamp(t0)
+        td = U.decision_time(t0)
+        try:
+            m = f.ohlcv_window(a, t0.floor("min"), td - pd.Timedelta(1, unit="s"), "minute", 1)
+            out.append(int((m["ts"] < int(td.timestamp())).sum()))
+        except APIError:
+            out.append(None)
+    return pd.Series(out, index=uni.index, dtype="float")
 
 
 def calibrate(f: Fetcher, max_pages: int = 200, min_pools: int = 200) -> dict:
@@ -193,14 +262,43 @@ def calibrate(f: Fetcher, max_pages: int = 200, min_pools: int = 200) -> dict:
             "by_dex": young.groupby("dex").size().to_dict(), "at": pd.Timestamp.now(tz="UTC").isoformat()}
 
 
+THIN_BUCKET_MIN = 50  # prereg §12.5
+
+
+def merge_thin_buckets(ratios: dict, min_n: int = THIN_BUCKET_MIN) -> dict:
+    """§12.5: a bucket with < min_n pools is merged with the next older bucket (repeat while still thin); a thin
+    oldest group merges downward. Quantiles are computed on the union and used for every bucket of the group."""
+    labels = [b[0] for b in AGE_BUCKETS]
+    groups, cur = [], []
+    for lb in labels:
+        cur.append(lb)
+        if sum(len(ratios.get(x, ())) for x in cur) >= min_n:
+            groups.append(cur)
+            cur = []
+    if cur:
+        if groups:
+            groups[-1] = groups[-1] + cur
+        else:
+            groups = [cur]
+    out = {}
+    for g in groups:
+        r = pd.concat([pd.Series(ratios.get(x, []), dtype=float) for x in g], ignore_index=True)
+        q = ({"q25": float(r.quantile(0.25)), "q50": float(r.median()), "q75": float(r.quantile(0.75))}
+             if len(r) else {})
+        for lb in g:
+            out[lb] = {"n": int(len(r)), "n_own": int(len(ratios.get(lb, ()))),
+                       "merged_with": [x for x in g if x != lb], **q}
+    return out
+
+
 def calibrate_by_age(f: Fetcher, min_pools: int = 200, max_pages: int = 50) -> dict:
-    """Prereg §11.2: k = median(reserve / 24h volume) per pool-age bucket, from megafilter's age filter.
+    """Prereg §11.2 / §12.5: k = reserve / 24h volume per pool-age bucket, from megafilter's age filter.
 
     Megafilter (all stratum DEX ids, sort=pool_created_at_desc), paging until >= min_pools in-scope pools with
-    24h volume > 0, or max_pages. Also returns q25/q50/q75 per bucket and the pool counts used.
+    24h volume > 0, or max_pages. q25/q50/q75 per bucket after the thin-bucket merge rule.
     """
     dexes = ",".join(d for ds in U.STRATA.values() for d in ds)
-    out: dict = {"buckets": {}, "at": pd.Timestamp.now(tz="UTC").isoformat(), "min_pools": min_pools}
+    ratios, by_dex = {}, {}
     for label, lo, hi in AGE_BUCKETS:
         frames, n_ok = [], 0
         for page in range(1, max_pages + 1):
@@ -216,12 +314,11 @@ def calibrate_by_age(f: Fetcher, min_pools: int = 200, max_pages: int = 50) -> d
             if n_ok >= min_pools:
                 break
         d = pd.concat(frames, ignore_index=True).drop_duplicates("pool_address") if frames else pd.DataFrame()
-        if d.empty:
-            out["buckets"][label] = {"n": 0}
-            continue
-        r = d["reserve_usd"] / d["volume_h24_usd"]
-        out["buckets"][label] = {"n": int(len(d)), "q25": float(r.quantile(0.25)), "q50": float(r.median()),
-                                 "q75": float(r.quantile(0.75)), "by_dex": d.groupby("dex").size().to_dict()}
-        log.info("k bucket %s: n=%d q50=%.4f", label, len(d), r.median())
-    return out
-
+        ratios[label] = (d["reserve_usd"] / d["volume_h24_usd"]).tolist() if len(d) else []
+        by_dex[label] = d.groupby("dex").size().to_dict() if len(d) else {}
+        log.info("k bucket %s: n=%d", label, len(ratios[label]))
+    buckets = merge_thin_buckets(ratios)
+    for lb in buckets:
+        buckets[lb]["by_dex"] = by_dex.get(lb, {})
+    return {"buckets": buckets, "at": pd.Timestamp.now(tz="UTC").isoformat(), "min_pools": min_pools,
+            "thin_bucket_min": THIN_BUCKET_MIN}

@@ -373,3 +373,58 @@ graduation, so the quote reserve follows from price: Q_t = sqrt(K · P_t) with o
 and checked against `reserve_in_usd` at S for every PumpSwap pool in the cohort; if the median absolute error is
 under 30%, this model is reported as a secondary for the PumpSwap stratum (k × V24 elsewhere). Pre-stated now; it
 may be built after the pull. Not verified: 2025 pool parameters and how many pools were user-created with another K.
+
+## 13. Amendment v2.3 — 9 Dec 2026 (deviation, before any backtest)
+
+**Deviation: "k calibration sample contaminated by drained pools and sampled only at each bucket's youngest edge —
+found by diagnostic before any backtest."** No backtest has been run and no strategy return has been computed or
+viewed. The diagnostic re-ran the §11.2 / §12.5 megafilter queries (168 calls, 10 RPM) and looked only at pool
+fields (age, `reserve_in_usd`, `volume_usd.h1/h6/h24`); details and the before/after table are in
+notes/K_DIAGNOSTIC.md. Findings: (a) no code error: same field (`volume_usd.h24`, USD, rolling 24 h at query, =
+volume since launch for pools < 24 h), no unit or join error; (b) 67% / 84% / 79% of the 0–6 h / 6–24 h / 24–48 h
+samples are drained pools (reserve < $100 but 24 h volume from before the drain), so the median k is a drained-pool
+ratio (6–24 h q50 = 6.4e-05) and the §11.2 rationale "k describes pools that are still trading" did not hold;
+(c) `sort=pool_created_at_desc` with a 200-pool stop sampled each bucket only at its youngest edge (6–24 h: pools
+aged 6.0–6.7 h; 2–7 d: 48–53 h; 30 d+: 720–820 h).
+
+As-registered v2.2 values (q50 of reserve / 24 h volume; 7–30 d merged into 30 d+ by §12.5): 0–6 h 0.01756,
+6–24 h 6.36e-05, 24–48 h 0.1734, 2–7 d 6.844, 7–30 d + 30 d+ (merged) see calibration_age.json → `sensitivity_v2_2`.
+
+**13.1 Primary k (replaces the sampling of §11.2 / §12.5; buckets unchanged: 0–6 h, 6–24 h, 24–48 h, 2–7 d, 7–30 d,
+30 d+).** Each bucket [lo, hi) is split into **12 equal-width age sub-ranges**. The open bucket 30 d+ is sampled over
+[720 h, 888 h), i.e. up to 37 days, the last pool age for which the engine loads candles, so no fill is older. For each
+sub-range: megafilter (`networks=solana`, `dexes` = all stratum ids, `pool_created_hour_min/max` = sub-range bounds,
+`sort=pool_created_at_desc`), paging until **17 live pools** are found or **15 pages**; the first 17 live pools in API
+order are kept. **Live** = in scope (§ stratum DEX + quote token), `reserve_in_usd` ≥ $100, (`volume_usd.h1` > 0 or
+`volume_usd.h6` > 0) and `volume_usd.h24` > 0, all at query time. k = `reserve_in_usd` / `volume_usd.h24` per pool;
+q25 / q50 / q75 over the bucket's pools. q50 is primary; q25 / q75 stay sensitivities (§11.2).
+
+**13.2 Thin-bucket rule unchanged** (§12.5): fewer than 50 pools → merge with the next older bucket (quantiles on the
+union, used for both); repeat while thin; a thin oldest bucket or group merges downward. Merges, per-bucket n, the
+sampled age range and the pages used per sub-range are recorded in calibration_age.json and shown on the method page.
+
+**13.3 Named sensitivity "k_v2_2".** The as-registered v2.2 calibration is kept unchanged in calibration_age.json
+under `sensitivity_v2_2`. The report adds a waterfall variant `k_v2_2` for every rule at the headline size, on the
+same pools as the primary (those executable at both lags under the primary k). The method page shows both k tables.
+
+**13.4 Budget.** The v2.3 calibration is run once, at ≤ 10 RPM alongside the pull (pull ≤ 190 RPM, total ≤ 200),
+with a hard cap of 3,000 calls (by design at most 6 × 12 × 15 = 1,080). Its calls and the diagnostic's 168 calls
+count toward the 120k build-call cap of §12.2 and the 250k trading budget.
+
+**13.5 Stopping count with the new k.** The pull running since 9 Dec 2026 ~04:10 UTC keeps the v2.2 k in memory for
+its own stop check; it is not restarted for this amendment. k affects the pull only through N (§12.2); eligibility
+and labels do not use k. N_v2.3 (provisional-D1 survivors whose R4 entry at $500 is executable at lag 0 and lag 1
+under the v2.3 q50 k) is recomputed offline from cached candles (no prices or returns shown) at the first stage
+boundary after the v2.3 calibration is complete, and at every later boundary. The stopping rule of §12.2 then uses
+N_v2.3: the pull stops at the first such boundary with N_v2.3 ≥ 100 (or 1,400 windows / 120k build calls). If the
+running process has already begun the next stage at that point, it is stopped, the incomplete stage's rows are
+discarded and its windows are not counted as drawn (its calls are still counted). If the running process stopped on
+its own v2.2 count before the v2.3 k existed, N_v2.3 is recounted at that boundary: if N_v2.3 ≥ 100 the stop stands;
+otherwise labels taken at that S are discarded and the pull resumes, with S = end of the new last stage (§12.7).
+Both counts are logged per stage (N_v2_2 as logged by the running process, N_v2_3 recounted).
+
+**13.6 Known limits.** Within a sub-range the sample still comes from its youngest edge (newest first), bounded to
+1/12 of the bucket width. The live filter means k describes pools still trading when queried; a fill in a pool that
+has since been drained is not given a smaller k: the drain's loss enters through the price candles and the D1
+labels, not through k. If a sub-range yields fewer than 17 live pools in 15 pages, the bucket is under-filled there
+and the shortfall is reported.

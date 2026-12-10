@@ -1,0 +1,47 @@
+{
+  "checked": "2026-12-10",
+  "method": "Pool trades in the hour before the last candle and in the last candle (CoinGecko /onchain/networks/solana/pools/{address}/trades/range, anomalous trades included; none of the three printing trades is flagged anomalous). Each printing transaction was then looked up on Solana mainnet (getTransaction): it exists, succeeded, and its block time matches. Pools: the exhibit trade plus the two largest other gross returns among R4 trades in dead pools.",
+  "api_calls": 8,
+  "pools": [
+    {
+      "pool_address": "4zt9qc77cTGVLaiHtxmXNG18kHfFhMScuJTVBgx5PQFk",
+      "exhibit": true,
+      "drain": "sell-off 21 Jun 2025 22:00\u201322:01 UTC (sells of $200\u2013$1,100 each) takes the price to $0.000163",
+      "print_tx": "2jvUV3nwjVayDc4ohcq9LLKUK1QfJeBBd5JT4tC98ky3je6JoM7qtfiFH7kDdkNhqnoaWeDd7nDxfhqbmEwvwSD8",
+      "print_time_utc": "2025-06-22 13:11:29",
+      "hours_after_drain": 15.2,
+      "print_usd": 1.29,
+      "print_price_usd": 1639.54,
+      "times_previous_close": 10063707,
+      "solscan_tx": "https://solscan.io/tx/2jvUV3nwjVayDc4ohcq9LLKUK1QfJeBBd5JT4tC98ky3je6JoM7qtfiFH7kDdkNhqnoaWeDd7nDxfhqbmEwvwSD8",
+      "confirmed_on_chain": true
+    },
+    {
+      "pool_address": "F7sjqBQwYGA2CtiW6AtLFwJGW34c6joKudmZ49fXVJyw",
+      "exhibit": false,
+      "drain": "sell-off 12 May 2025 11:14\u201311:15 UTC (sells of $180\u2013$1,300 each) takes the price to about $0.00006",
+      "print_tx": "2Zxsvt89BJFB1MwbSw8xumrTUXxC3W68nFSxVmCjpDnEmBAHcdbj7ooo2HMwiU4XePDpSwR1JpVyVLY46kWWdYbn",
+      "print_time_utc": "2025-05-12 12:06:56",
+      "hours_after_drain": 0.9,
+      "print_usd": 8.73,
+      "print_price_usd": 793228.54,
+      "times_previous_close": 2669885,
+      "solscan_tx": "https://solscan.io/tx/2Zxsvt89BJFB1MwbSw8xumrTUXxC3W68nFSxVmCjpDnEmBAHcdbj7ooo2HMwiU4XePDpSwR1JpVyVLY46kWWdYbn",
+      "confirmed_on_chain": true
+    },
+    {
+      "pool_address": "Bi6hmNGBnBQ9UAiDBmqfnNmeZYdJSxTCiwbDxQ5GjwbR",
+      "exhibit": false,
+      "drain": "already drained: the previous hourly candle traded $0.02 in total",
+      "print_tx": "3cbpjXdMav6xJBQ2NWrLC3EQ8ZQdeXvYC4gUtiTn2uEqg3jULWE6uMNbKLjMt7d2G1bhAe1oDWq64KBA8aLUFdeR",
+      "print_time_utc": "2025-06-19 11:27:13",
+      "hours_after_drain": null,
+      "print_usd": 5.09,
+      "print_price_usd": 565558.2,
+      "times_previous_close": 29167,
+      "solscan_tx": "https://solscan.io/tx/3cbpjXdMav6xJBQ2NWrLC3EQ8ZQdeXvYC4gUtiTn2uEqg3jULWE6uMNbKLjMt7d2G1bhAe1oDWq64KBA8aLUFdeR",
+      "confirmed_on_chain": true
+    }
+  ],
+  "summary": "All three show the same pattern: the pool is sold down or already empty, then a swap of a few dollars prints a price thousands to millions of times the last real close, and that print is the last candle the backtest exits at."
+}

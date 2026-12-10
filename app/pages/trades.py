@@ -16,6 +16,13 @@ tp = data.get("trades_public")
 if tp is None:
     st.info("No results yet.")
 else:
+    ex = (data.get("fourth_lie") or {}).get("exhibit_trade") or {}
+    if ex:
+        st.markdown(f"📌 **Pinned:** the exhibit trade for the fourth lie (R4, ${ex['size_usd']:,.0f}, 1 h late, pool "
+                f"`{ex['pool_address'][:6]}…{ex['pool_address'][-4:]}`). The pool was sold down on 21 Jun 2025 "
+                "around 22:00 UTC; 15 hours later $2.60 of trading printed a price about ten million times the last "
+                "real close, and the backtest exits at that last print. It is shown below until you pick another "
+                "row; the printing transaction is linked on the Lie detector page.")
     c1, c2, c3 = st.columns(3)
     rules = sorted(tp.rule.unique())
     rule = c1.selectbox("Rule", rules, index=rules.index("R4") if "R4" in rules else 0,
@@ -27,7 +34,8 @@ else:
     show = t[["pool_address", "stratum", "alive", "entry_ts", "exit_ts", "exit_reason", "ret_gross", "ret_net"]]
     ev = st.dataframe(show, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row")
     sel = ev.selection.rows if ev and hasattr(ev, "selection") else []
-    r = show.iloc[sel[0]] if sel else (show.iloc[0] if len(show) else None)
+    pinned = show[show.pool_address == ex.get("pool_address")] if ex else show.iloc[:0]
+    r = show.iloc[sel[0]] if sel else (pinned.iloc[0] if len(pinned) else (show.iloc[0] if len(show) else None))
     if r is not None:
         tr = t.loc[r.name]
         st.subheader(f"Fill math · {tr.pool_address[:6]}…{tr.pool_address[-4:]}")

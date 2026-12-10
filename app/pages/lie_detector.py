@@ -74,6 +74,15 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
         "drained, a trade of a few dollars can print a price thousands of times the last real one, and the exit "
         f"sells at it. In R4 at ${size:,.0f}, **{a['trades_above_100x_gross']} trades** show a gross return above "
         f"100×; **{a['of_which_dead_today']}** of them are in pools that are dead today.")
+    ac = data.get("artefact_check") or {}
+    if ac.get("pools"):
+        st.markdown(f"Checked on chain for three of these pools ({ac['checked']}): " + ac.get("summary", ""))
+        st.dataframe(pd.DataFrame([{
+            "pool": f"{r['pool_address'][:6]}…" + (" (exhibit)" if r.get("exhibit") else ""),
+            "before the print": r["drain"], "print (UTC)": r["print_time_utc"], "print size": f"${r['print_usd']:,.2f}",
+            "× last real close": f"{r['times_previous_close']:,}", "transaction": r["solscan_tx"]}
+            for r in ac["pools"]]), hide_index=True, width="stretch",
+            column_config={"transaction": st.column_config.LinkColumn("transaction", display_text="Solscan")})
     if ex:
         try:
             st.page_link("app/pages/trades.py", icon="🔎",

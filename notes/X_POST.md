@@ -25,7 +25,7 @@ Share of trades that made money: {{RESULT_WIN_ALIVE}} (alive today) → {{RESULT
 The median trade, before any costs: {{RESULT_MEDIAN_ALL_GROSS}}.
 
 **3/4**
-The fourth lie: after a pool is drained, a $2.60 trade can print a price millions of times the last real one, and
+The fourth lie: after a pool is drained, a few dollars of trading can print a price millions of times the last real one, and
 a backtest that exits at the last print books it. {{RESULT_ARTEFACT_N}} trades here did that. The pre-registered
 mean is shown unchanged in the app, labelled for what it is.
 

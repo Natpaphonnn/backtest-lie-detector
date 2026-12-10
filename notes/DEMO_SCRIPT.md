@@ -1,6 +1,6 @@
 # Demo clip, 2:30 (FABLE R8 section D4, 10 Dec 2026; replaces the R4 script)
 
-Record at 1440×900, dark theme, zoom 100%, against the public app. The first 20 seconds carry their own text: the hero panel prints the headline and the number for each state, so they read with sound off. About 300 spoken words.
+Record from {{LIVE_APP_URL}}/?autoplay=0 (the public app with the hero's autoplay off, so it waits on "What your backtest sees." until you click). Record at 1440×900, dark theme, zoom 100%. The first 20 seconds carry their own text: the hero panel prints the headline and the number for each state, so they read with sound off. About 300 spoken words.
 Before recording: prepare a CSV of three or four trades with times and run it once, so the live result is known; have the paused-budget message not showing; open the exhibit's Solscan transaction in a second tab.
 
 | Time | Screen and action | Spoken |

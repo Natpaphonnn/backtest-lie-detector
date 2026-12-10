@@ -31,7 +31,8 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
     # ---------------------------------------------------------------- hero: the graveyard
     hero = load_hero()
     if hero:
-        render_hero(hero, hero_extras(fl, data.get("posthoc_d4")))
+        # ?autoplay=0 (for recording the demo clip): the hero waits for clicks; visitors get the autoplay as before
+        render_hero(hero, hero_extras(fl, data.get("posthoc_d4")), autoplay=st.query_params.get("autoplay") != "0")
 
     # ---------------------------------------------------------------- KPI tiles (small); the hero carries the win rates
     tiles = [("Pools dead today", f"as of {asof}" if asof else "at snapshot",

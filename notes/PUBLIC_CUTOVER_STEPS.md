@@ -42,7 +42,7 @@ git remote add origin https://github.com/Natpaphonnn/backtest-lie-detector.git
 git push -u origin main --tags
 ```
 On the GitHub page: the README shows with its four screenshots; **Tags** shows 7. Then ask me to run the clean-clone
-test against GitHub (clone, fresh venv, `pytest -q` → `155 passed, 1 deselected`, app opens without a key).
+test against GitHub (clone, fresh venv, `pytest -q` → `156 passed, 1 deselected`, app opens without a key).
 
 ## 4. Deploy the public app next to the private one (5 min)
 The private app keeps running at backtest-lie-detector.streamlit.app until step 6.

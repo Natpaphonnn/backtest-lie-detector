@@ -136,7 +136,7 @@ pytest -q                     # all tests run offline, on synthetic data and the
 streamlit run streamlit_app.py
 ```
 
-`pytest -q` prints `155 passed, 1 deselected`. The deselected test is the release check (`pytest -m release`); it
+`pytest -q` prints `156 passed, 1 deselected`. The deselected test is the release check (`pytest -m release`); it
 fails until the live-app, demo, repo and X-post links are filled in.
 
 **Check the headline in a second, without a key.** The study itself cannot be re-run from the repo (raw candles

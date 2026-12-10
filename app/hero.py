@@ -3,7 +3,8 @@
 Vanilla JS + <canvas>, no libraries. Data: data/results/hero_trades.json (scripts/export_hero.py), embedded inline.
 States: 1 alive pools only (gross, on time) -> 2 every pool (gross, on time) -> 3 every pool, net, 1 h late.
 The counter is computed from the squares themselves, so it lands exactly on the published rates.
-Plays once when scrolled into view (not with prefers-reduced-motion). window.heroVirtual()/heroStep(dt)/heroPlay()
+Plays once when scrolled into view (not with prefers-reduced-motion, and not with autoplay=False: page 1 passes
+that for ?autoplay=0, so a recording is driven by clicks only). window.heroVirtual()/heroStep(dt)/heroPlay()
 drive it on a virtual clock, for frame-exact recordings.
 """
 from __future__ import annotations
@@ -45,8 +46,10 @@ def hero_extras(fourth_lie: dict | None, posthoc_d4: dict | None) -> dict:
     return out
 
 
-def build_hero_html(hero: dict, standalone: bool = False, extras: dict | None = None, video: bool = False) -> str:
-    """standalone: full-window page (recordings). video: burned-in captions and footer instead of the panel UI."""
+def build_hero_html(hero: dict, standalone: bool = False, extras: dict | None = None, video: bool = False,
+                    autoplay: bool = True) -> str:
+    """standalone: full-window page (recordings). video: burned-in captions and footer instead of the panel UI.
+    autoplay False: the hero stays in its first state until the button is clicked."""
     c, x = hero["counts"], extras or {}
     payload = json.dumps(hero, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     n_dead = c["n"] - c["alive"]
@@ -67,7 +70,8 @@ def build_hero_html(hero: dict, standalone: bool = False, extras: dict | None = 
            f"With modelled costs: 1 in {one_in(hero)}",
            (f"Zero price impact (entry and exit): 1 in {round(1 / bound)}" if bound else ""),
            f"{c['n']:,} trades · Solana launch pools, Q2 2025 · Data by CoinGecko API"]
-    return HTML.replace("__DATA__", payload) \
+    return HTML.replace("__AUTOPLAY__", "true" if autoplay else "false") \
+        .replace("__DATA__", payload) \
         .replace("__LINES__", json.dumps(lines, ensure_ascii=False)) \
         .replace("__SUBS__", json.dumps(subs, ensure_ascii=False)) \
         .replace("__VID__", json.dumps(vid, ensure_ascii=False)) \
@@ -78,9 +82,9 @@ def build_hero_html(hero: dict, standalone: bool = False, extras: dict | None = 
         .replace("__SCALE__", "1.35" if standalone else "1")
 
 
-def render_hero(hero: dict, extras: dict | None = None, height: int = 700) -> None:
+def render_hero(hero: dict, extras: dict | None = None, height: int = 700, autoplay: bool = True) -> None:
     import streamlit.components.v1 as components
-    components.html(build_hero_html(hero, extras=extras), height=height, scrolling=False)
+    components.html(build_hero_html(hero, extras=extras, autoplay=autoplay), height=height, scrolling=False)
 
 
 HTML = r"""<!DOCTYPE html>
@@ -167,7 +171,7 @@ HTML = r"""<!DOCTYPE html>
 <script>
 (() => {
   const D = JSON.parse(document.getElementById('data').textContent);
-  const LINES = __LINES__, SUBS = __SUBS__, VID = __VID__, VIDEO = __VIDEO__;
+  const LINES = __LINES__, SUBS = __SUBS__, VID = __VID__, VIDEO = __VIDEO__, AUTOPLAY = __AUTOPLAY__;
   if (VIDEO) document.body.classList.add('video');
   const N = D.f.length, C = D.counts;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -365,7 +369,7 @@ HTML = r"""<!DOCTYPE html>
 
   // play once, the first time the hero is mostly in view
   let played = false;
-  if (!reduce && 'IntersectionObserver' in window) {
+  if (AUTOPLAY && !reduce && 'IntersectionObserver' in window) {
     const io = new IntersectionObserver((es) => {
       if (!played && es.some(e => e.isIntersecting)) { played = true; io.disconnect(); play(); }
     }, {threshold: 0.6});

@@ -177,3 +177,26 @@ def test_readme_top_and_claims():
     assert r.index("**Check your backtest**") < r.index("**Share of trades that made money**")
     assert "## Reproducibility" in r and "scripts/build_public_tree.sh" in r                # B4 row 2
     assert (Path(__file__).resolve().parent.parent / "scripts" / "build_public_tree.sh").exists()
+
+
+def test_hero_autoplay_can_be_switched_off_for_recordings(monkeypatch):
+    """?autoplay=0 on page 1: the hero waits for clicks (demo clip); without it, visitors get the autoplay."""
+    import json
+    from pathlib import Path
+
+    import app.hero
+    from app.hero import build_hero_html
+
+    hero = json.loads((Path(__file__).resolve().parent.parent / "data" / "results" / "hero_trades.json").read_text())
+    on, off = build_hero_html(hero), build_hero_html(hero, autoplay=False)
+    assert "AUTOPLAY = true" in on and "AUTOPLAY = false" in off
+    assert "if (AUTOPLAY && !reduce && 'IntersectionObserver' in window)" in off   # the only autoplay trigger
+
+    seen = []
+    monkeypatch.setattr(app.hero, "render_hero", lambda *a, **k: seen.append(k.get("autoplay", True)))
+    for q, want in ((None, True), ("0", False), ("1", True)):
+        at = AppTest.from_file("../app/pages/lie_detector.py", default_timeout=60)
+        if q is not None:
+            at.query_params["autoplay"] = q
+        at.run()
+        assert not at.exception and seen[-1] is want, (q, seen)

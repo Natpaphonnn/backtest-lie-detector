@@ -13,9 +13,9 @@ st.title("Check a wallet")
 st.markdown("Paste a Solana wallet address to see which of its recent swaps were in pools that have since gone "
             "quiet. Read-only: nothing is connected, signed or stored.")
 
-# Demo: a public Solana wallet that trades brand-new launches, picked on 10 Dec 2026 because most of the pools it
-# traded in the previous 30 days had already gone quiet. Results are live and change over time.
-DEMO_WALLET = "Gygj9QQby4j2jryqyqBHvLP7ctv2SaANgh4sCb69BUpA"
+# Demo: a public Solana wallet that trades new launches. Picked 10 Dec 2026 because its swaps stay under the
+# fetch limit, so the result covers the full 30-day window (not a few minutes of a bot). Results are live.
+DEMO_WALLET = "H3858uyhd33iB5BqgN5CWHNZWyzG7xjqdJGNW5voT1dG"
 
 
 def _use_demo() -> None:
@@ -27,7 +27,8 @@ addr = c1.text_input("Solana wallet address", placeholder="e.g. 7xKX…", key="w
 days = c2.select_slider("Look-back window (days)", [7, 14, 30], 30)
 c3.button("Try a demo wallet", on_click=_use_demo, width="stretch")
 if addr == DEMO_WALLET:
-    st.caption("Demo wallet: a public address that trades new Solana launches. Results below are live.")
+    st.caption("Demo wallet: a public address that trades new Solana launches; covers the full 30-day window. "
+               "Results are live.")
 
 if not config.has_key():
     st.warning(STATIC_ONLY + " Wallet lookups need the key (wallet trades are an Analyst-plan endpoint).")

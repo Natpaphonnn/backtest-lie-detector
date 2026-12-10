@@ -1,8 +1,8 @@
 import pandas as pd
 import streamlit as st
 
-from app.common import (LIVE_PAUSED, STATIC_ONLY, attribution, blotter, kpi_tiles, live_budget, load_results, pct,
-                        risk_note, solscan)
+from app.common import (LIVE_PAUSED, STATIC_ONLY, attribution, blotter, kpi_tiles, live_budget, live_client,
+                        load_results, pct, risk_note, solscan)
 from graveyard import config
 from graveyard.client import APIError
 from graveyard.costs import CostModel
@@ -17,7 +17,8 @@ st.markdown("Paste a Solana wallet address to see which of its recent swaps were
 # Demo: an address publicly labelled on Solscan as "Wintermute Automated Liquidity Bot" (a market-making bot), so
 # the demo never points at a private person. Checked 10 Dec 2026. Results are live.
 DEMO_WALLET = "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa"
-MAX_WALLET_LOOKUPS = 5  # new lookups per browser session; a lookup is about 30 calls
+MAX_WALLET_LOOKUPS = 3  # new lookups per browser session; a lookup is up to 54 calls
+# (3 trade pages + 1 pool batch + 25 last-trade calls + 25 candle calls, MAX_POOLS = 25)
 
 
 def _use_demo() -> None:
@@ -54,12 +55,15 @@ elif addr:
             if live_budget().remaining() <= 0:
                 st.info(LIVE_PAUSED)
                 st.stop()
-            f = Fetcher()
+            f = Fetcher(client=live_client())
             try:
                 with st.spinner("Fetching swaps and pool status…"):
                     done[key] = analyze_wallet(f, addr, cm, days=days)
             except APIError as e:
                 st.error(f"CoinGecko API error {e.status}. Try again in a minute.")
+                st.stop()
+            except Exception:  # odd data for this wallet must never show a traceback
+                st.error("This wallet's data could not be read. Try again in a minute, or try another wallet.")
                 st.stop()
             finally:
                 live_budget().spend(f.client.calls_made)

@@ -6,11 +6,11 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from app.common import LIVE_PAUSED, attribution, live_budget, load_results, results_fingerprint, risk_note
+from app.common import LIVE_PAUSED, attribution, live_budget, live_client, load_results, results_fingerprint, risk_note
 from graveyard import config
-from graveyard.checker import (CALLS_PER_SESSION, LEGEND, MAX_ROWS, MAX_UPLOAD_BYTES, NO_FLAG, SIZE_DEFAULT, SIZE_MAX,
-                               SIZE_MIN, CallMeter, CheckClient, LiveSource, cohort_lookup, fmt_ratio, parse_csv,
-                               parse_paste, report, run_check, summary)
+from graveyard.checker import (CALLS_PER_SESSION, LEGEND, MAX_PASTE_CHARS, MAX_REJECTED_SHOWN, MAX_ROWS,
+                               MAX_UPLOAD_BYTES, NO_FLAG, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, CallMeter, LiveSource,
+                               cohort_lookup, fmt_ratio, parse_csv, parse_paste, report, run_check, summary)
 from graveyard.costs import CostModel
 from graveyard.report import cost_model
 
@@ -59,6 +59,14 @@ def _cm(data: dict) -> CostModel:
         return CostModel(k=1.0)
 
 
+def show_rejected(rejected: list) -> None:
+    """At most MAX_REJECTED_SHOWN rows, so a long paste of junk cannot build a huge table."""
+    st.dataframe(pd.DataFrame([{"LINE": r.line, "INPUT": r.text, "REASON": r.reason}
+                               for r in rejected[:MAX_REJECTED_SHOWN]]), hide_index=True, width="stretch")
+    if len(rejected) > MAX_REJECTED_SHOWN:
+        st.caption(f"…and {len(rejected) - MAX_REJECTED_SHOWN:,} more.")
+
+
 def show_results(results: list[dict], summ: dict, key: str, your: bool = True) -> None:
     if summ.get("exits"):
         st.markdown(f"**{summ['untradable']} of {'your ' if your else ''}{summ['exits']} exits fall in an hour where "
@@ -99,7 +107,7 @@ def show_results(results: list[dict], summ: dict, key: str, your: bool = True) -
 data = load_results()
 c1, c2 = st.columns([3, 2])
 pasted = c1.text_area(f"Pool addresses, one per line, up to {MAX_ROWS} (GeckoTerminal or Solscan links work)",
-                      height=120, key="check_paste")
+                      height=120, key="check_paste", max_chars=MAX_PASTE_CHARS)
 upload = c2.file_uploader("…or a CSV: pool_address, entry_time, exit_time, size_usd (times in UTC)", type=["csv"],
                           key="check_csv", max_upload_size=1)
 st.html(UPLOAD_HINT_CSS)
@@ -110,6 +118,8 @@ st.caption("Nothing is stored.")
 if go and (pasted.strip() or upload is not None):
     if upload is not None:
         rows, rejected, err = parse_csv(upload.getvalue())
+    elif len(pasted) > MAX_PASTE_CHARS:  # the box stops typing at the limit; this catches anything sent around it
+        rows, rejected, err = [], [], f"The pasted text is longer than {MAX_PASTE_CHARS:,} characters."
     else:
         (rows, rejected), err = parse_paste(pasted, size), None
     if err:
@@ -117,9 +127,8 @@ if go and (pasted.strip() or upload is not None):
     elif not rows:
         st.error("No valid Solana pool addresses found.")
     if rejected:
-        st.caption(f"Not run ({len(rejected)}):")
-        st.dataframe(pd.DataFrame([{"LINE": r.line, "INPUT": r.text, "REASON": r.reason} for r in rejected]),
-                     hide_index=True, width="stretch")
+        st.caption(f"Not run ({len(rejected):,}):")
+        show_rejected(rejected)
     if rows:
         cohort = _cohort(results_fingerprint())
         off = None if config.has_key() else LIVE_OFF
@@ -129,7 +138,7 @@ if go and (pasted.strip() or upload is not None):
         if off is None and used >= CALLS_PER_SESSION:
             off = f"Call limit for this session reached ({CALLS_PER_SESSION} calls)."
         meter = CallMeter(session_used=used, daily=live_budget())
-        source = LiveSource(CheckClient(), meter) if off is None else None
+        source = LiveSource(live_client(), meter) if off is None else None
         bar = st.progress(0.0, text=f"Checking {len(rows)} pools…")
         res = run_check(rows, cohort, source, _cm(data), live_off_reason=off,
                         done=st.session_state.setdefault("check_done", {}),
@@ -137,8 +146,7 @@ if go and (pasted.strip() or upload is not None):
         bar.empty()
         st.session_state["check_calls"] = meter.session_used
         if res.rejected:
-            st.dataframe(pd.DataFrame([{"LINE": r.line, "INPUT": r.text, "REASON": r.reason} for r in res.rejected]),
-                         hide_index=True, width="stretch")
+            show_rejected(res.rejected)
         if res.results:
             fl = data.get("fourth_lie") or {}
             lead = fl.get("lead_win_rates") or {}

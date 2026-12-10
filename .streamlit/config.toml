@@ -37,3 +37,4 @@ headless = true
 
 [client]
 toolbarMode = "viewer"
+showErrorDetails = "none"

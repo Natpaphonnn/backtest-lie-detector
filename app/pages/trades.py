@@ -1,8 +1,8 @@
 import pandas as pd
 import streamlit as st
 
-from app.common import (LIVE_PAUSED, RULE_LABELS, STATIC_ONLY, attribution, blotter, live_budget, load_results, pct,
-                        risk_note, solscan)
+from app.common import (LIVE_PAUSED, RULE_LABELS, STATIC_ONLY, attribution, blotter, live_budget, live_client,
+                        load_results, pct, risk_note, solscan)
 from graveyard import config
 from graveyard.costs import age_bucket
 
@@ -93,7 +93,7 @@ else:
 
                 @st.cache_data(ttl=3600, show_spinner="Fetching candles…")
                 def candles(addr: str, start: str, end: str) -> pd.DataFrame:
-                    f = Fetcher()
+                    f = Fetcher(client=live_client())
                     try:
                         return f.ohlcv_window(addr, pd.Timestamp(start), pd.Timestamp(end), "hour", 1)
                     finally:

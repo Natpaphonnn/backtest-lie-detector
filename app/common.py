@@ -204,6 +204,22 @@ def live_budget() -> LiveBudget:
     return LiveBudget()
 
 
+LIVE_RPM = 150  # all live tools together, per server process; the key's other project keeps the rest of the 200 cap
+
+
+@st.cache_resource
+def live_limiter():
+    """One rate limiter per server process, shared by every live tool, so N sessions cannot send N x LIVE_RPM."""
+    from graveyard.client import RateLimiter
+    return RateLimiter(LIVE_RPM)
+
+
+def live_client():
+    """The client every live tool uses: 10 s timeout, one retry, short backoff, and the shared rate limiter."""
+    from graveyard.checker import CheckClient
+    return CheckClient(limiter=live_limiter())
+
+
 def solscan(address: str) -> str:
     """Explorer link for a Solana pool or wallet account."""
     return f"https://solscan.io/account/{address}"

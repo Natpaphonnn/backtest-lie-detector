@@ -630,3 +630,64 @@ def test_demo_json_is_derived_and_complete():
     for r in demo["results"]:
         if ck.THIN_ENTRY in r["flags"] or ck.NO_TRADE_AT_ENTRY in r["flags"]:
             assert r["modelled_fill_usd"] is None and "position's $" not in r["why"]
+
+
+# ================================================================ abuse limits (FABLE R8 group 1)
+def test_paste_box_is_capped_and_rejected_table_shows_at_most_100(use_results):
+    at = AppTest.from_file("../app/pages/check.py", default_timeout=30).run()
+    assert at.text_area(key="check_paste").max_chars == ck.MAX_PASTE_CHARS == 20_000
+    at.text_area(key="check_paste").input("\n".join(f"junk{i}" for i in range(150))).run()
+    at.button[0].click().run()
+    assert not at.exception
+    assert len(at.dataframe[0].value) == ck.MAX_REJECTED_SHOWN == 100
+    assert any("and 50 more" in c.value for c in at.caption)
+    assert any("Not run (150)" in c.value for c in at.caption)
+
+
+def test_tracebacks_are_hidden_from_visitors():
+    import tomllib
+    cfg = tomllib.loads((Path(__file__).resolve().parent.parent / ".streamlit" / "config.toml").read_text())
+    assert cfg["client"]["showErrorDetails"] == "none"
+
+
+def test_one_rate_limiter_per_process_for_every_live_tool():
+    from app.common import live_client, live_limiter
+    a, b = live_client(), live_client()
+    assert a.limiter is b.limiter is live_limiter()
+    assert a.timeout == 10.0 and a.max_retries == 1
+    pages = Path(__file__).resolve().parent.parent / "app" / "pages"
+    for name in ("check.py", "wallet.py", "trades.py"):
+        src = (pages / name).read_text()
+        assert "live_client()" in src, name
+        assert "Fetcher()" not in src and "CheckClient()" not in src, name  # no client with its own limiter
+
+
+def test_wallet_page_shows_a_message_not_a_traceback_on_odd_data(monkeypatch):
+    import graveyard.fetch
+    import graveyard.wallet
+    from app.common import live_budget
+
+    class Dummy:
+        def __init__(self, *a, client=None, **k):
+            self.client = client
+
+    def boom(*a, **k):
+        raise KeyError("pool_address")
+
+    monkeypatch.setattr(config, "has_key", lambda: True)
+    monkeypatch.setattr(graveyard.fetch, "Fetcher", Dummy)
+    monkeypatch.setattr(graveyard.wallet, "analyze_wallet", boom)
+    live_budget.clear()
+    try:
+        at = AppTest.from_file("../app/pages/wallet.py", default_timeout=30)
+        at.session_state["wallet_addr"] = "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa"
+        at.run()
+        assert not at.exception
+        assert any("could not be read" in e.value for e in at.error)
+    finally:
+        live_budget.clear()
+
+
+def test_wallet_lookups_per_session():
+    src = (Path(__file__).resolve().parent.parent / "app" / "pages" / "wallet.py").read_text()
+    assert "MAX_WALLET_LOOKUPS = 3" in src and "about 30 calls" not in src

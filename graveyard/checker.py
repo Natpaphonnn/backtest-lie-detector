@@ -21,7 +21,7 @@ from typing import Callable, Protocol
 
 import pandas as pd
 
-from .client import APIError, OnchainClient
+from .client import APIError, OnchainClient, RateLimiter
 from .costs import CostModel, buy_impact, execute_buy, execute_sell, sell_proceeds
 from .engine import H, _arrays, _v24_before
 from .fetch import OHLCV_COLS, parse_pool
@@ -30,6 +30,8 @@ from .universe import DATA_DAYS_AFTER_LAUNCH, label_alive_vol
 
 # ---------------------------------------------------------------- limits (FABLE R6 §C)
 MAX_ROWS = 50
+MAX_PASTE_CHARS = 20_000  # the paste box's limit; longer input is refused, never parsed
+MAX_REJECTED_SHOWN = 100
 MAX_UPLOAD_BYTES = 200_000
 SIZE_DEFAULT, SIZE_MIN, SIZE_MAX = 500.0, 10.0, 100_000.0
 MODEL_MAX_AGE_H = 24 * DATA_DAYS_AFTER_LAUNCH  # 888 h: the oldest pool age the study's engine ever filled at
@@ -246,10 +248,11 @@ class CallMeter:
 
 
 class CheckClient(OnchainClient):
-    """10 s timeout, at most one retry, and a short backoff, so one 429 cannot stall the page (FABLE R6 §C 7)."""
+    """10 s timeout, at most one retry, and a short backoff, so one 429 cannot stall the page (FABLE R6 §C 7).
+    The app builds every live client (checker, wallet, trade explorer) this way, on one shared limiter."""
 
-    def __init__(self, rpm: int = 150):
-        super().__init__(rpm=rpm, max_retries=1, timeout=10.0)
+    def __init__(self, rpm: int = 150, limiter: RateLimiter | None = None):
+        super().__init__(rpm=rpm, max_retries=1, timeout=10.0, limiter=limiter)
 
     @staticmethod
     def _backoff(attempt: int, retry_after: str | None) -> None:

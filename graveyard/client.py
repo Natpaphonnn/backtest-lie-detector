@@ -53,11 +53,12 @@ class RateLimiter:
 
 class OnchainClient:
     def __init__(self, rpm: int | None = None, max_retries: int = 6, timeout: float = 30.0,
-                 session: requests.Session | None = None):
+                 session: requests.Session | None = None, limiter: RateLimiter | None = None):
         self._key = config.api_key()
         self.pro = self._key is not None
         self.base = config.PRO_BASE if self.pro else config.PUBLIC_GT_BASE
-        self.limiter = RateLimiter(rpm or (config.DEFAULT_RPM if self.pro else config.KEYLESS_RPM))
+        # A shared limiter (the app passes one per server process) caps all clients together; else one per client.
+        self.limiter = limiter or RateLimiter(rpm or (config.DEFAULT_RPM if self.pro else config.KEYLESS_RPM))
         self.max_retries = max_retries
         self.timeout = timeout
         self.session = session or requests.Session()

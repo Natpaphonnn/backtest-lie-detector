@@ -96,6 +96,8 @@ def main(argv: list[str]) -> int:
     missing = set()
     for f in FILES:
         path = ROOT / f
+        if not path.exists():
+            continue
         text = path.read_text()
         missing |= {m for m in SLOT.findall(text) if m not in v}
         if "--write" in argv:

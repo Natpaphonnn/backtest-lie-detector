@@ -51,6 +51,8 @@ def test_checker_allows_win_rates_and_framed_means(line):
 def test_demo_and_post_have_no_mean_claims():
     """Only slot/URL problems may remain in the public texts; never a mean-return claim (R4 FIX 5)."""
     for f in ("README.md", "notes/DEMO_SCRIPT.md", "notes/X_POST.md", "notes/SUBMIT_FORM.md"):
+        if not (ROOT / f).exists():
+            continue
         bad = [x for x in problems((ROOT / f).read_text()) if "mean-return" in x or "'honest'" in x]
         assert not bad, (f, bad)
 

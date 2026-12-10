@@ -58,18 +58,28 @@ for the wallet check.
    public they can be re-captured with `--url`.
 
 ## B. 15 Dec: publish
+The public repo is a NEW empty GitHub repo. It gets the prepared local folder `../graveyard-backtester-public`:
+- the real history, with only the 12.4 MB `trades_public.parquet` from commit 442d8e7 removed;
+- the prereg tags keep their hashes, and `posthoc-v1` is re-tagged on the rewritten commit;
+- no internal notes in the final tree.
+
+Nothing is force-pushed to the private repo `graveyard-backtester`, which keeps the full history and the internal
+notes.
+
 Order matters, because only one private app may exist at a time.
-1. Final checks in the clean folder `../graveyard-backtester-public`. Fill the URL slots, then run
-   `scripts/fill_results.py --write`, `scripts/check_release.py` (must print OK) and `bash scripts/prepush_check.sh`.
+1. Bring the public folder up to date with the private repo's final state; I redo the one-blob rewrite on the
+   final history. Fill the URL slots, then run `scripts/check_release.py` (must print OK),
+   `bash scripts/prepush_check.sh` and `pytest -q` in that folder.
 2. On GitHub, create a **new public** repo (for example `Natpaphonnn/backtest-lie-detector`). Leave it empty: no
-   README and no licence. Push the clean folder to it.
+   README and no licence. In the public folder, add it as a remote and push `main` and the tags:
+   `git push -u origin main --tags`.
 3. Deploy the public app from the new public repo, exactly as in A.3–A.6: same main file, Python 3.12, paste the
    key again in Secrets. An app from a public repo is public.
 4. In the new app, check **Share** → it should say public. If not, choose **Make this app public**.
-5. Delete the private app (app menu → **Delete**) so the judges' link and the code match. If you want to keep it
-   instead, make it public via **Share → Make this app public**. Either way, the private dev repo stays private.
-6. Put the public app URL into the README, the X post and the submit form (notes/SUBMIT_FORM.md). Then run
-   `scripts/fill_results.py --write` and `scripts/check_release.py` again, commit and push.
+5. Delete the private Trading app (app menu → **Delete**), or make it public via **Share → Make this app public**.
+   See C.4: this is required before the Analytics project can create its private app.
+6. Put the public app URL into the README and the submit form. Run `scripts/check_release.py` again, then commit
+   and push to the public repo (a normal push).
 7. Open the app once in a private browser window, signed out, to confirm a stranger can see it.
 
 ## C. Notes
@@ -78,3 +88,8 @@ Order matters, because only one private app may exist at a time.
    and choose the final subdomain in B.3 (for example `backtest-lie-detector`).
 2. **Key rotation.** Change the key in **App settings → Secrets**. Never paste the key anywhere else.
 3. **Sleeping apps.** The pages I read do not say how sleeping works. Open the app before judging starts (22 Dec).
+4. **One private app per account, and the Analytics project needs one.** Community Cloud allows "one private app
+   at a time". The private Trading app from section A must be **deleted or made public before the Analytics
+   project's private app is created**. Otherwise Streamlit will refuse the second private deploy. If Analytics
+   needs its private app before 15 Dec, delete the Trading app first; redeploying it later takes about 5 minutes
+   (section A).

@@ -2,7 +2,7 @@
 public-facing texts, so nothing fake can ship, and while any line quotes a mean return outside its pre-registered
 framing (prereg D3: the mean is dominated by last-print exits). Run before making the repo public / recording / posting:
 
-  .venv/bin/python scripts/check_release.py            # README.md, notes/DEMO_SCRIPT.md, notes/X_POST.md
+  .venv/bin/python scripts/check_release.py            # README.md + DEMO_SCRIPT / X_POST / SUBMIT_FORM if present
   .venv/bin/python scripts/check_release.py FILE ...   # specific files
 """
 from __future__ import annotations
@@ -12,7 +12,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_FILES = ("README.md", "notes/DEMO_SCRIPT.md", "notes/X_POST.md", "notes/SUBMIT_FORM.md")
+DEFAULT_FILES = ("README.md",)
+# internal release notes: checked when present (the public repo does not carry X_POST / SUBMIT_FORM)
+OPTIONAL_FILES = ("notes/DEMO_SCRIPT.md", "notes/X_POST.md", "notes/SUBMIT_FORM.md")
 PATTERNS = {
     "placeholder": re.compile(r"\{\{[^{}]*\}\}"),
     "template number": re.compile(r"(?<![A-Za-z0-9_])[A-Z]%"),   # X%, Y%, N% ...
@@ -50,7 +52,8 @@ def problems(text: str, base: Path | None = None) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    files = [Path(a) for a in argv] or [ROOT / f for f in DEFAULT_FILES]
+    files = [Path(a) for a in argv] or ([ROOT / f for f in DEFAULT_FILES]
+                                        + [ROOT / f for f in OPTIONAL_FILES if (ROOT / f).exists()])
     bad = 0
     for f in files:
         if not f.exists():

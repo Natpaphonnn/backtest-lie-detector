@@ -16,5 +16,13 @@ or any line quotes a mean return outside its pre-registered framing.
 | 2:15–2:35 | **Check a wallet** → paste `MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa` (Solscan: "Wintermute Automated Liquidity Bot") | "Paste any wallet to see which of its recent swaps were in pools that have since gone quiet. The demo is a labelled market-making bot, so its pools are all live." |
 | 2:35–3:00 | **Method & pre-registration**: tags, staged stopping rule, D3 and D4, limitations | "Rules, stopping rule and tests were fixed in a tagged pre-registration and run once. The two checks added after seeing the results are written down as D3 and D4. Paper results, not advice." |
 
+**If "Check your backtest" passes the 12 Dec 18:00 gate**, it replaces the wallet segment (2:15–2:35, 20 s):
+
+| Time | Screen (page → action) | Spoken |
+|---|---|---|
+| 2:15–2:22 | **Check your backtest**: the demo result is already on screen; cursor on the top line | "Paste your own pools. Here is the demo: 5 of 10 exits fall in an hour where less than $500 traded." |
+| 2:22–2:27 | Select the exhibit row; the WHY line shows under the table | "This exit hour traded $2.60." |
+| 2:27–2:35 | Paste three pool addresses, press Check, the table fills; press Download | "Any Solana pool, any backtest: it flags hours where the data shows too little trading for the trade as entered." |
+
 Checklist before recording: app awake; wallet address chosen and checked once (a public, well-known address, not a
 private person's wallet); browser zoom 100%; notifications off.

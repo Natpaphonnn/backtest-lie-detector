@@ -163,6 +163,10 @@ CoinGecko indexes. Results describe one launch quarter and these rules only. Poo
 used). Every sampled minute was truncated at 600 trades. Exits at the last printed price can book impossible gains
 (the fourth lie); the mean is therefore not read as a return.
 
+**Check your backtest** is a tool, not part of the pre-registered study. It applies the study's alive rule (D1),
+the study's post-hoc tradable-hour rule (D3, written after the results) and the depth model (only for pool ages up
+to 888 h, the calibrated range) to pools a user pastes; its results are not study results.
+
 **CoinGecko endpoints used:** `/onchain/networks/solana/tokens/{wSOL}/trades/range`, `/onchain/pools/megafilter`,
 `/onchain/networks/solana/pools/multi/{addresses}`, `/onchain/networks/solana/pools/{address}/ohlcv/{minute|hour|day}`,
 `/onchain/networks/solana/tokens/{wSOL}/pools`, `/onchain/networks/solana/wallets/{address}/trades`.

@@ -119,7 +119,7 @@ c2.caption(f"Up to {MAX_ROWS} trades; several trades in one pool are fine. A tim
            "starts in that hour. If your backtest fills at a candle's close, give that candle's start time.")
 size = c2.number_input("Trade size for pasted addresses (USD)", SIZE_MIN, SIZE_MAX, SIZE_DEFAULT, step=100.0)
 go = st.button("Check", type="primary")
-st.caption("Nothing is stored.")
+st.caption("Nothing you paste is saved by this app.")
 
 if go and (pasted.strip() or upload is not None):
     if upload is not None:
@@ -161,7 +161,9 @@ if go and (pasted.strip() or upload is not None):
             surv = (lead.get("survivors_gross_on_time") or {}).get("estimate")
             allg = (lead.get("all_gross_on_time") or {}).get("estimate")
             summ = summary(res.results, rows, dead_share, surv, allg)
-            st.subheader(f"Your pools ({len(rows)})")
+            n_pools = len({r.pool for r in rows})
+            st.subheader(f"Your pools ({n_pools})" if n_pools == len(rows) else
+                         f"Your trades ({len(rows)} in {n_pools} pool{'' if n_pools == 1 else 's'})")
             if res.note == "time":
                 st.warning("The 60 s limit for one check was reached. Press Check again to continue; pools already "
                            "checked are not fetched again.")

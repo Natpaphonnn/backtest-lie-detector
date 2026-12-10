@@ -596,7 +596,7 @@ def test_odd_csv_row_is_rejected_not_raised(monkeypatch):
 
 def test_page_says_nothing_is_stored_and_sits_second_in_the_sidebar(use_results):
     at = AppTest.from_file("../app/pages/check.py", default_timeout=30).run()
-    assert any(c.value == "Nothing is stored." for c in at.caption)
+    assert any(c.value == "Nothing you paste is saved by this app." for c in at.caption)
     pages = re.findall(r'st\.Page\("app/pages/(\w+)\.py"', (ROOT / "streamlit_app.py").read_text())
     assert pages[:2] == ["lie_detector", "check"]
 

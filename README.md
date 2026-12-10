@@ -1,14 +1,21 @@
 # Backtest Lie Detector
 
-**How much of your Solana backtest is real?**
+**Not another backtester. A lie detector for the one you have.**
 
-Take 9,494 Solana launch pools from spring 2025. Buy each one two hours after launch and hold for a
-month. Test that only on the pools still alive today and **33.6% of trades make money** (1 in
+A pre-registered study of 22,612 Solana launch pools measured three ways a backtest overstates itself and found a
+fourth. Paste your own pools and the checker flags the same problems in your trades.
+
+How much of your Solana backtest is real?
+
+Take 22,612 Solana launch pools from spring 2025. In 9,494 of them a $500 buy two hours after launch was
+possible. Hold each for a month. Test that only on the pools still alive today and **33.6% of trades make money** (1 in
 3). Include the dead pools and **10.2%** do; add fees, price impact and a
 1-hour delay and it is **3.6%** (1 in 28). 43.8% of the
-positions were in a pool that stopped trading before the exit date, and a default pool query today returns
-1.2% of the dead pools, so a backtest built from that query never sees them.
-Pre-registered and run once on a sample of 22,612 Solana pools launched in Q2 2025, dead ones included.
+positions were in a pool that stopped trading before the exit date, and a megafilter query for their launch hour
+returns 1.2% of the dead pools, so a backtest built from it sees almost none of them.
+The study was pre-registered and run once. Two later checks are labelled post-hoc. Rules were git-tagged on
+9 Dec 2026, hours before the first backtest the same day (tags 03:03–05:15 UTC, first backtest 23:23 UTC). Tag
+dates are git's own; the private repo's push history is the only outside record.
 
 **Live app:** {{LIVE_APP_URL}} · **3-minute demo:** {{DEMO_VIDEO_URL}} · Data by [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=graveyard-backtester&utm_medium=referral)
 
@@ -19,11 +26,19 @@ Pre-registered and run once on a sample of 22,612 Solana pools launched in Q2 20
 
 ## What it shows
 
+- **Check your backtest** (a tool, not part of the pre-registered study). Paste up to 50 Solana pool addresses or
+  upload a CSV of up to 50 trades (`pool_address`, `entry_time`, `exit_time`, `size_usd`; several trades per pool
+  are fine) and it flags hours where the data shows too little trading for the trade as entered: pools dead today
+  (D1), no trade at entry, exits in an hour that traded less than the trade size (the study's post-hoc D3 rule),
+  pools that stopped before the exit, and ~$0 modelled fills.
+  It opens on a precomputed demo of 10 cohort pools. A check costs at most 3 calls per row plus 1, capped at
+  160 per check, 600 per session and 5,000 per day for the whole app.
 - **Share of trades that made money**, three ways: pools alive today; all pools before costs; all pools after
   fees, price impact and a 1-hour delay. Gaps have cluster-bootstrap CIs.
 - **The fourth lie: last-print exits.** The run found a fourth correction nobody planned for: after a pool is
   drained, a trade of a few dollars can print a price millions of times the last real one, and a backtest that
-  exits at the last print books it. The exhibit trade opens in the trade explorer.
+  exits at the last print books it. Three of the 192 were checked against Solana transactions. The exhibit trade
+  opens in the trade explorer.
 - **The mean, exactly as pre-registered.** The four-step waterfall (naive → + dead pools → + fees & slippage →
   + 1 h late) with Shapley shares, on a log axis, shown unchanged and labelled as dominated by those prints.
 - **Survivors vs everyone.** Four rules (launch momentum, volume breakout, dip buy, hold) and four trade sizes,
@@ -31,13 +46,6 @@ Pre-registered and run once on a sample of 22,612 Solana pools launched in Q2 20
 - **Trade explorer.** Every simulated trade opens to its fill maths: pool age, modelled depth, fee, price impact.
 - **The graveyard.** The full cohort with alive/dead status, downloadable (addresses and labels only).
 - **Wallet check.** Paste a Solana wallet: which of its recent swaps were in pools that have since gone quiet.
-- **Check your backtest** (a tool, not part of the pre-registered study). Paste up to 50 Solana pool addresses or
-  upload a CSV (`pool_address`, `entry_time`, `exit_time`, `size_usd`) and it flags hours where the data shows
-  too little trading for the trade as entered: pools dead today (D1), no trade at entry, exits in an hour that
-  traded less than the trade size (the study's post-hoc D3 rule), pools that stopped before the exit, and ~$0
-  modelled fills.
-  It opens on a precomputed demo of 10 cohort pools. A check costs at most 3 calls per pool plus 1, capped at
-  160 per check, 600 per session and 5,000 per day for the whole app.
 
 Headline results (R4: buy 2 h after launch, hold 30 days, $500; pre-registered, run once):
 
@@ -68,7 +76,7 @@ data we have give about 3.7%.
 
 ## What goes beyond the recipe
 
-A survivorship-free backtester is one of the organisers' example ideas. This entry adds:
+A backtester with dead pools included is one of the organisers' example ideas. This entry adds:
 
 1. **Three corrections and a fragility check, not one.** Survivorship, costs (pool fee + constant-product price
    impact at your trade size), a 1-hour execution delay, and a fragility check that removes the best trades. The waterfall shows each one's
@@ -90,10 +98,10 @@ checked against the docs on 9 Dec 2026 (`notes/endpoints.md`).
 
 | Purpose | Endpoint |
 |---|---|
-| Find launch pools without survivor bias: up to 600 wSOL trades in each of 800 random minutes of Q2 2025 | `/onchain/networks/solana/tokens/{wSOL}/trades/range` |
+| Find launch pools without filtering on survival: up to 600 wSOL trades in each of 800 random minutes of Q2 2025 | `/onchain/networks/solana/tokens/{wSOL}/trades/range` |
 | Pool metadata and current state (creation time, DEX, reserve, fee) | `/onchain/networks/solana/pools/multi/{addresses}` |
 | Price and volume history: hourly (backtests), daily (alive/dead), minute (early activity) | `/onchain/networks/solana/pools/{address}/ohlcv/{hour,day,minute}` |
-| Liquidity calibration by pool age; "would a default pull have found this pool?" | `/onchain/pools/megafilter` |
+| Liquidity calibration by pool age; "would a live-pool search have found this pool?" | `/onchain/pools/megafilter` |
 | Wallet check | `/onchain/networks/solana/wallets/{address}/trades` |
 | Check your backtest: current state, alive rule, entry and exit hours | `pools/multi`, `ohlcv/day` (31 rows), `ohlcv/hour` (30 rows) |
 
@@ -101,7 +109,7 @@ The finding that shaped the design: of 22,495 cohort pools that no longer trade,
 query for their launch hour returned 280 (1.2%); of
 117 that still trade, it returned 99 (queried
 2026-12-09). Megafilter is a discovery tool for live pools. CoinGecko's trades and OHLCV endpoints
-still hold the dead pools' full history, and that is what makes a graveyard backtest possible.
+still serve the dead pools, and that is what makes a graveyard backtest possible.
 
 Calls are rate-limited to ≤ 200 per minute with retry/backoff, cached as parquet with a manifest, and the API key
 is read only from the environment (`COINGECKO_API_KEY`) or Streamlit secrets. Total calls used: 120,475 for the cohort, labels and candles (plus about 2,800 for probes).
@@ -124,7 +132,7 @@ git clone https://github.com/Natpaphonnn/backtest-lie-detector.git && cd backtes
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env          # then put your CoinGecko Analyst key after COINGECKO_API_KEY=
-pytest -q                     # all tests run offline on synthetic data
+pytest -q                     # all tests run offline, on synthetic data and the committed results
 streamlit run streamlit_app.py
 ```
 
@@ -170,7 +178,7 @@ All code in this repository was written during the hackathon (first commit 9 Dec
 The methods were informed by the author's earlier competition work: the Quantiacs futures contests (lessons on
 live-versus-backtest gaps and execution delay) and CrunchDAO's Synth forecasting challenge (bootstrap and scoring
 discipline). No code from those projects was copied or imported; everything here was written from 1 Dec 2026.
-What is new: a survivorship-free Solana launch cohort built from historical trades, the correction waterfall with
+What is new: a Solana launch cohort with dead pools included, built from historical trades, the correction waterfall with
 order-robust attribution, and a pre-registered, cluster-bootstrapped evaluation.
 
 ## AI assistance

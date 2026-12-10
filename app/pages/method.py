@@ -31,7 +31,9 @@ _sections("""
 assumes you trade the instant a signal fires. How much of its return survives fixing those three things?
 
 **Pre-registration.** Universe, rules, parameters, cost model, metrics and the waterfall order were written down,
-committed and git-tagged (`prereg-v1` … `prereg-v2.3`) before the first backtest. Every change is
+committed and git-tagged (`prereg-v1` … `prereg-v2.3`) before the first backtest. Rules were git-tagged on
+9 Dec 2026, hours before the first backtest the same day (tags 03:03–05:15 UTC, first backtest 23:23 UTC). Tag
+dates are git's own; the private repo's push history is the only outside record. Every change is
 logged with its reason in the deviations section (D3 was written after the results were seen). All four rules are reported, whatever they show.
 
 **Universe (prereg §9 D2, §12.1–12.2).** CoinGecko's pool megafilter returns most live young pools but very few

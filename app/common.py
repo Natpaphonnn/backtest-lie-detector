@@ -76,6 +76,7 @@ h1 {font-family: 'IBM Plex Sans', sans-serif !important; font-weight: 500 !impor
 .kpis.small .kpi {padding: 0.5rem 0.9rem 0.6rem;}
 .kpis.small .kpi .v {font-size: 1.45rem; margin-top: 0.2rem;}
 iframe[title="st.iframe"] {display: block;}
+.tagline {font-family: 'IBM Plex Sans', sans-serif; font-size: 1.15rem; font-weight: 600; color: #FFA028; margin: 0.1rem 0 0.2rem;}
 .lede {font-family: 'IBM Plex Sans', sans-serif; font-size: 0.98rem; color: #B9BDC3; margin: 0.15rem 0 0.4rem;}
 </style>
 """

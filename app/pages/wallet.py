@@ -12,7 +12,7 @@ from graveyard.wallet import WALLET_DEAD_AFTER_DAYS, analyze_wallet, is_solana_a
 
 st.title("Check a wallet")
 st.markdown("Paste a Solana wallet address to see which of its recent swaps were in pools that have since gone "
-            "quiet. Read-only: nothing is connected, signed or stored.")
+            "quiet. Read-only: nothing is connected or signed, and nothing is saved by this app.")
 
 # Demo: an address publicly labelled on Solscan as "Wintermute Automated Liquidity Bot" (a market-making bot), so
 # the demo never points at a private person. Checked 10 Dec 2026. Results are live.

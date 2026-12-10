@@ -149,3 +149,29 @@ def test_wallet_page_pauses_when_daily_budget_is_used(monkeypatch):
         assert any("paused for today" in i.value for i in at.info)
     finally:
         live_budget.clear()
+
+
+def test_page1_leads_with_the_tagline_the_checker_and_the_fourth_lie(use_results):
+    """FABLE R8 E1, E10: tagline + subtitle above the question; a link to the checker; the fourth-lie tile."""
+    at = AppTest.from_file("../app/pages/lie_detector.py", default_timeout=60).run()
+    md = [m.value for m in at.markdown]
+    i_tag = next(i for i, m in enumerate(md) if "Not another backtester. A lie detector for the one you have." in m)
+    i_q = next(i for i, m in enumerate(md) if "How much of your Solana backtest is real?" in m)
+    assert i_tag < i_q and "measured three ways a backtest overstates itself and found a fourth" in md[i_tag]
+    assert any("Check your own backtest against these rules" in m for m in md)
+    assert any("Trades with an impossible price" in m and "shown, not used" in m for m in md)
+    assert any("trade and candle endpoints still serve them" in m for m in md)
+    assert not any("holds all of them" in m or "default pool" in m.lower() for m in md)
+
+
+def test_readme_top_and_claims():
+    from pathlib import Path
+    r = (Path(__file__).resolve().parent.parent / "README.md").read_text()
+    lines = r.splitlines()
+    assert lines[2] == "**Not another backtester. A lie detector for the one you have.**"
+    assert r.index("How much of your Solana backtest is real?") > r.index("Not another backtester")
+    for bad in ("survivorship-free", "without survivor bias", "default pool query", "never sees them",
+                "offline on synthetic data", "Take 9,494"):
+        assert bad not in r, bad
+    assert "Rules were git-tagged on\n9 Dec 2026" in r or "Rules were git-tagged on 9 Dec 2026" in r
+    assert r.index("**Check your backtest**") < r.index("**Share of trades that made money**")

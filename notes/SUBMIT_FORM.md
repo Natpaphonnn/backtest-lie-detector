@@ -6,14 +6,24 @@ Checked on 10 Dec 2026: the public page lists what to submit, but the form field
 fields (submission link, tweet link, anything else). Paste the block that matches each field. Fill the slots with
 `scripts/fill_results.py --write` after deploy; `scripts/check_release.py` fails while any slot is open.
 
+Copy from FABLE R8 section D1–D2 (10 Dec 2026), positioned around the checker. It assumes the B3 wording fixes
+and the multi-trade CSV (both shipped 10 Dec).
+
 ## Track
 Trading & Financial Markets (one project, one track).
 
 ## Title
 Backtest Lie Detector
 
-## Tagline (one line)
-How much of your Solana backtest is real? A pre-registered, survivorship-free test on 22,612 launch pools.
+## Tagline
+```
+Not another backtester. A lie detector for the one you have.
+```
+
+## Two-sentence description
+```
+A pre-registered study of 22,612 Solana launch pools, dead ones included, shows a simple strategy winning on 33.6% of trades in pools still alive and 3.6% once the dead pools, modelled costs and a 1-hour delay are counted. Paste your own pools or trades and the checker flags the same problems: dead pools, and exits in hours when less than your trade size traded.
+```
 
 ## Link to your submission (live app)
 {{LIVE_APP_URL}}
@@ -27,55 +37,43 @@ How much of your Solana backtest is real? A pre-registered, survivorship-free te
 ## Tweet / X post link (required)
 {{X_POST_URL}}
 
-## Description (short, about 100 words)
-Most Solana memecoin backtests only see pools that are still alive. Backtest Lie Detector samples Solana pools
-launched in Q2 2025 from CoinGecko's historical on-chain trades, dead pools included: 22,612 pools, 117 still trading.
-The rule "buy 2 hours after launch, hold 30 days, $500" wins on 33.6% of trades in pools alive today, 10.2% in
-all pools, and 3.6% after modelled fees, price impact and a 1-hour delay. 43.8% of positions sat in a pool that stopped
-trading before the exit. A live-pool search (megafilter) today lists 1.2% of the dead pools. Everything was pre-registered
-and run once, and every trade opens to its fill arithmetic.
+## Project summary (275 characters)
+```
+Not another backtester: a lie detector for the one you have. A pre-registered study of 9,494 Solana launch-pool trades, dead pools included, shows the win rate falling from 33.6% to 3.6%. Paste your own pools and it flags exits in hours when less than your trade size traded.
+```
 
-## Description (long, for "Anything else" or a description field)
-**Problem.** A backtest on pools that are alive today answers the wrong question. The dead pools are invisible to
-a default pool query: a megafilter query for their launch hour returns 1.2% of them, against 84.6% of the live
-ones.
+## What's built
+```
+1. A study. 22,612 Solana pools launched April-June 2025, found by sampling random minutes of historical wSOL trades so dead pools are included; 117 still trade. In 9,494 pools a $500 buy two hours after launch was possible. Held 30 days, the trade made money in 33.6% of pools alive today (39 of 116), 10.2% of all pools, and 3.6% after modelled fees, price impact and a 1-hour delay. Rules, metrics and stopping rule were git-tagged on 9 Dec before the first run. Intervals are cluster-bootstrapped.
+2. A finding nobody planned. After a pool is drained, a few dollars of trading can print a price millions of times the last real one, and a backtest that exits at the last print books it. 192 trades show a gross return above 100x; 189 are in dead pools; three were checked against Solana transactions. The pre-registered mean is shown unchanged and not used as the headline.
+3. A tool. "Check your backtest" takes up to 50 pool addresses or a CSV of trades and flags pools dead today, entries and exits in hours that traded less than the trade size, and modelled fills near zero. It uses the study's rules and is labelled as a tool, not a study result.
+4. Also: every simulated trade opens to its fill arithmetic; the cohort downloads as a CSV; a read-only wallet check; a method page with the full pre-registration and two labelled post-hoc checks.
+Paper results on a historical sample. Not financial advice.
+```
 
-**What it does.** It samples random minutes of Q2 2025 wSOL trades through CoinGecko's historical trades endpoint,
-resolves every pool it meets, and labels each one alive or dead today. It then runs four simple rules at four trade
-sizes and shows how much of the result survives three corrections:
-- the dead pools;
-- fees and constant-product price impact at your size;
-- a 1-hour delay.
+## How the CoinGecko API is used
+```
+All data is CoinGecko on-chain data (Analyst plan), about 120,000 calls.
+- tokens/{wSOL}/trades/range: up to 600 trades in each of 800 random minutes of Q2 2025. This is how dead pools are found.
+- pools/multi: creation time, DEX, current reserve.
+- pools/{address}/ohlcv hour, day, minute: backtests, alive/dead labels, the checker's entry and exit hours.
+- pools/megafilter: liquidity calibration by pool age, and the visibility test.
+- wallets/{address}/trades: the wallet check.
+The finding that shaped the design: a megafilter query for their launch hour returned 280 of 22,495 dead pools (1.2%) and 99 of 117 live ones. Megafilter is a discovery tool for live pools; the trades and candle endpoints still serve the dead ones, and that is what makes the study possible.
+```
 
-**What it found** (R4: buy 2 h after launch, hold 30 days, $500; n = 9,494 trades):
-- Share of trades that made money: 33.6% in pools alive today, 10.2% in all pools before costs, 3.6% after costs
-  and the delay.
-- The median trade before costs: −82%. 43.8% of positions were in a pool that stopped trading before the exit.
-- A fourth lie the run exposed: after a pool is drained, a few dollars of trading can print a price millions of
-  times the last real one, and a naive exit sells at it. 192 trades show a gross return above 100×; 189 are in
-  dead pools. Three were checked on chain. The pre-registered mean is shown unchanged and labelled for what it is.
-- Post-hoc, marked as such: if an exit only counts on a candle where at least $500 traded, 91.5% of positions can
-  never be sold. Upper bound (D4): with zero price impact on both entry and exit, the all-pool win rate is 11.6%
-  (about 1 in 9), still 22 pts below the 33.6% survivor-only backtest.
+## How Solana is used
+```
+The subject is Solana DEX launch pools (PumpSwap, Raydium, Meteora, Orca), found through wrapped-SOL swaps. Each pool's on-chain creation time sets its decision time, and pool age drives the depth model. Three artefact trades were checked against their Solana transactions, linked on Solscan. The checker and the wallet check read any Solana pool or wallet. Everything is read-only: nothing is connected or signed.
+```
 
-**Why the numbers can be trusted.**
-- The universe, rules, cost model, metrics and stopping rule were git-tagged before the first backtest, and every
-  deviation is logged with its date.
-- Paired, stratified cluster-bootstrap CIs; "not estimable" below 30 survivors.
-- One run, no tuning.
-
-**CoinGecko API use.** On-chain endpoints: token trades by time range (cohort discovery), pools/multi (metadata and
-current state), pool OHLCV hour/day/minute (backtests and alive/dead labels), megafilter (liquidity calibration and
-the visibility test), wallet trades (wallet check), pool trades by time range (the on-chain artefact check).
-
-**Solana use.**
-- A Solana DEX launch cohort (PumpSwap, Raydium, Meteora, Orca).
-- Pool-age-dependent depth model.
-- A read-only wallet check of which recent swaps were in pools that have since gone quiet.
-- Solscan links for pools and the printing transactions.
-
-**Built during the hackathon.** All code is new: first commit 9 Dec 2026, build window from 1 Dec. AI assistance
-(Claude) is disclosed in the README.
+## What's next
+```
+- Accept trade logs from common backtesting tools directly.
+- Replace modelled depth with observed reserves where a history of reserves exists.
+- Repeat the study on a second launch quarter to see whether the rates hold.
+- Publish the checker's rules as a small Python package.
+```
 
 ## Requirement checklist (from the listing)
 - [ ] Live app link works signed out (DEPLOY.md B.7)

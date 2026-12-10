@@ -6,9 +6,14 @@ from app.hero import hero_extras, load_hero, render_hero
 from app.common import (AFTER_ALL, AMBER, BORDER, GREY, INK, RED, STEP, attribution, blotter, fmt_est, kpi_tiles,
                         load_results, pct, pct_plain, posthoc_panel, provenance, relabel, require, risk_note, section)
 
+TAGLINE = "Not another backtester. A lie detector for the one you have."
+SUBTITLE = ("A pre-registered study of 22,612 Solana launch pools measured three ways a backtest overstates itself and "
+            "found a fourth. Paste your own pools and the checker flags the same problems in your trades.")
+
 st.title("Backtest Lie Detector")
 data = load_results()
 _size = float((data.get("headline") or {}).get("headline_size_usd", 500.0))
+st.markdown(f'<p class="tagline">{TAGLINE}</p><p class="lede">{SUBTITLE}</p>', unsafe_allow_html=True)
 st.markdown(f'<p class="lede">How much of your Solana backtest is real? Buy ${_size:,.0f} two hours after launch, '
             'sell 30 days later.</p>', unsafe_allow_html=True)
 if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
@@ -35,9 +40,19 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
               pct_plain(hd.get("share_stopped_before_exit")), "")]
     if mf.get("dead"):
         tiles.append((f"A live-pool search (megafilter) lists {pct_plain(mf['dead']['share'])} of the dead pools — "
-                      "CoinGecko's trade history holds all of them.",
+                      "CoinGecko's trade and candle endpoints still serve them.",
                       f"{mf['dead']['k']:,} of {mf['dead']['n']:,} dead pools", pct_plain(mf["dead"]["share"]), ""))
+    art = fl.get("artefact") or {}
+    if art.get("trades_above_100x_gross"):
+        tiles.append(("Trades with an impossible price",
+                      f"gross return above 100×, {art['of_which_dead_today']} in dead pools. The pre-registered mean "
+                      "is shown, not used: see \"Mean return as pre-registered\" below",
+                      f"{art['trades_above_100x_gross']:,}", ""))
     kpi_tiles(tiles, small=True)
+    try:
+        st.page_link("app/pages/check.py", label="Check your own backtest against these rules →")
+    except Exception:  # page run on its own (tests): no navigation registry
+        st.markdown("Check your own backtest against these rules: **Check your backtest** in the menu.")
     d4 = data.get("posthoc_d4") or {}
     if d4.get("never_entered_pools"):
         st.caption(f"{d4['never_entered_pools']:,} of {d4['cohort_pools']:,} pools had no trade at all after the "
@@ -104,8 +119,9 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
         (f"**Cohort.** A sample of {len(uni):,} pools launched April–June 2025, dead ones included, from CoinGecko's "
          "on-chain API." if uni is not None else "**Cohort.** A sample of pools launched April–June 2025, dead ones "
          "included, from CoinGecko's on-chain API."),
-        (f"**Why backtests miss it.** A default pool search today returns {pct_plain(mf['dead']['share'])} of the "
-         "dead pools." if mf else "**Why backtests miss it.** Default pool searches return mostly live pools.")]
+        (f"**Why backtests miss it.** A live-pool search (megafilter) for their launch hour returns "
+         f"{pct_plain(mf['dead']['share'])} of the dead pools." if mf else
+         "**Why backtests miss it.** Live-pool searches return mostly live pools.")]
     st.markdown("\n".join(f"- {x}" for x in bullets))
 
     # ---------------------------------------------------------------- 4. statistical details (collapsed)
@@ -123,7 +139,7 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
             "- **Stopped before exit.** The share of positions in a pool that stopped trading before the planned "
             "exit is the pre-registered fallback headline (§10.7). It applies because the mean survivor gap's "
             "interval covers zero.\n"
-            + (f"- **Default query.** A megafilter query for their launch hour returns "
+            + (f"- **Live-pool search.** A megafilter query for their launch hour returns "
                f"{pct_plain(mf['dead']['share'])} [{pct_plain(mf['dead']['ci_low'])}, "
                f"{pct_plain(mf['dead']['ci_high'])}] of dead pools and {pct_plain(mf['alive']['share'])} of live "
                "ones.\n" if mf else "")

@@ -31,6 +31,12 @@ Pre-registered and run once on a sample of 22,612 Solana pools launched in Q2 20
 - **Trade explorer.** Every simulated trade opens to its fill maths: pool age, modelled depth, fee, price impact.
 - **The graveyard.** The full cohort with alive/dead status, downloadable (addresses and labels only).
 - **Wallet check.** Paste a Solana wallet: which of its recent swaps were in pools that have since gone quiet.
+- **Check your backtest** (a tool, not part of the pre-registered study). Paste up to 50 Solana pool addresses or
+  upload a CSV (`pool_address`, `entry_time`, `exit_time`, `size_usd`) and it flags hours where the data shows
+  too little trading for the trade as entered: pools dead today (D1), no trade at entry, exits in an hour that
+  traded less than the trade size (the D3 rule), pools that stopped before the exit, and ~$0 modelled fills.
+  It opens on a precomputed demo of 10 cohort pools. A check costs at most 3 calls per pool plus 1, capped at
+  160 per check, 600 per session and 5,000 per day for the whole app.
 
 Headline results (R4: buy 2 h after launch, hold 30 days, $500; pre-registered, run once):
 
@@ -88,6 +94,7 @@ checked against the docs on 9 Dec 2026 (`notes/endpoints.md`).
 | Price and volume history: hourly (backtests), daily (alive/dead), minute (early activity) | `/onchain/networks/solana/pools/{address}/ohlcv/{hour,day,minute}` |
 | Liquidity calibration by pool age; "would a default pull have found this pool?" | `/onchain/pools/megafilter` |
 | Wallet check | `/onchain/networks/solana/wallets/{address}/trades` |
+| Check your backtest: current state, alive rule, entry and exit hours | `pools/multi`, `ohlcv/day` (31 rows), `ohlcv/hour` (30 rows) |
 
 The finding that shaped the design: of 22,495 cohort pools that no longer trade, a megafilter
 query for their launch hour returned 280 (1.2%); of

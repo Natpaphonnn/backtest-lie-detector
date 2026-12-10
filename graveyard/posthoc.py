@@ -34,6 +34,12 @@ WORDING = ("After seeing the result we added one rule: an exit only counts on a 
            "size was traded. This is a post-hoc correction, not part of the pre-registration.")
 
 
+def is_tradable_candle(volume_usd, size_usd: float):
+    """The D3 rule on its own (same comparison as `tradable` inside backtest_pool_tradable): a candle is tradable if
+    its USD volume is at least the trade size. Used by the "Check your backtest" tool; the run above is unchanged."""
+    return volume_usd >= size_usd
+
+
 def backtest_pool_tradable(pool: dict, ohlcv: pd.DataFrame, rule: Rule, cm: CostModel, size_usd: float = 500.0,
                            lag_bars: int = 0) -> dict | None:
     """One rule on one pool under the tradable-print exit. Returns a record with a low/high bracket for stranded

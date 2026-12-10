@@ -18,6 +18,7 @@ pages = [
     st.Page("app/pages/trades.py", title="Trade explorer"),
     st.Page("app/pages/universe.py", title="The graveyard"),
     st.Page("app/pages/wallet.py", title="Check a wallet"),
+    st.Page("app/pages/check.py", title="Check your backtest"),
     st.Page("app/pages/method.py", title="Method & pre-registration"),
 ]
 st.navigation(pages).run()

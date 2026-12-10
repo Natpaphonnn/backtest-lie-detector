@@ -1,0 +1,323 @@
+{
+ "what": "Demo: 10 pools from our 2025 sample, entry and exit times from the published R4 trades ($500, 1 h late); the exhibit pool exits in its print hour. Precomputed from cached candles, no API call.",
+ "built": "2026-12-10",
+ "rows": [
+  {
+   "line": 1,
+   "pool_address": "4zt9qc77cTGVLaiHtxmXNG18kHfFhMScuJTVBgx5PQFk",
+   "entry_time": "2025-06-21T16:00:00+00:00",
+   "exit_time": "2025-06-22T13:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 2,
+   "pool_address": "2vh4287iSY87oZxdT9LpS8vnRZzaWeJ47WiR71A9tX4P",
+   "entry_time": "2025-04-29T03:00:00+00:00",
+   "exit_time": "2025-05-29T02:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 3,
+   "pool_address": "2z5DLiDjMGvTcMEG6ExQDdUb781CVtYXbqYTBKmA4ths",
+   "entry_time": "2025-04-30T23:00:00+00:00",
+   "exit_time": "2025-05-30T22:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 4,
+   "pool_address": "3PffTrmfWe23GTNH6XNERGzzUkLDiPTejJpH9DK3R28u",
+   "entry_time": "2025-04-26T03:00:00+00:00",
+   "exit_time": "2025-05-26T02:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 5,
+   "pool_address": "1oCzQDeezUsnJWscfXvygVJVMkLLEoKYjVw65YANTCs",
+   "entry_time": "2025-04-08T17:00:00+00:00",
+   "exit_time": "2025-05-09T18:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 6,
+   "pool_address": "26wpgGSgjmzB1WmDYBEWktZj2WGKHHhXptLtWTgBAuYc",
+   "entry_time": "2025-04-02T09:00:00+00:00",
+   "exit_time": "2025-04-23T01:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 7,
+   "pool_address": "12yRqnFU1xfsJqA3HXN236z2iEHoAWSGfvymCa7i3XNW",
+   "entry_time": "2025-04-12T12:00:00+00:00",
+   "exit_time": "2025-04-12T16:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 8,
+   "pool_address": "13X3cBf4pNQVJ3z3YF6UT95SnwvvbFEMfUd8aM79GdhB",
+   "entry_time": "2025-04-07T12:00:00+00:00",
+   "exit_time": "2025-05-06T03:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 9,
+   "pool_address": "12VGCoTPz6oecXD9y2zMN3BZyqdg2d7kTAJRsxAm7UBH",
+   "entry_time": "2025-06-08T22:00:00+00:00",
+   "exit_time": "2025-07-08T21:00:00+00:00",
+   "size_usd": 500.0
+  },
+  {
+   "line": 10,
+   "pool_address": "12hoTS8WzNPoZbvdYQfnu5wgFGxJDoqiQC42Y3PVRKV1",
+   "entry_time": "2025-04-14T02:00:00+00:00",
+   "exit_time": "2025-05-18T00:00:00+00:00",
+   "size_usd": 500.0
+  }
+ ],
+ "results": [
+  {
+   "line": 1,
+   "pool": "4zt9qc77cTGVLaiHtxmXNG18kHfFhMScuJTVBgx5PQFk",
+   "dex": "pumpswap",
+   "size_usd": 500.0,
+   "in_live_search": "no",
+   "status": "dead",
+   "last_trade": "2026-11-24",
+   "entry_vol_1h": 8255532.348941526,
+   "exit_vol_1h": 2.6036580336770565,
+   "exit_ratio": 10063707.457334222,
+   "exit_v24": 35489640.43242729,
+   "modelled_fill_usd": 811971.1878553098,
+   "modelled_fill_pct": 10878.23633454709,
+   "entry_impact": 0.0005135027959647215,
+   "last_trade_before_exit": "2025-06-22 13:00",
+   "_created": "2025-06-21T13:17:37+00:00",
+   "flags": [
+    "UNTRADABLE EXIT PRICE",
+    "DEAD NOW"
+   ],
+   "primary": "UNTRADABLE EXIT PRICE",
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. The exit hour traded $2.60, less than the $500 position (prereg D3 rule). Its close is 10,063,707\u00d7 the close of the last hour that traded at least $500. The depth model calls this exit fillable (modelled $811,971) because the 24 h before it traded $35,489,640; the exit hour itself traded $2.60. That gap is the artefact."
+  },
+  {
+   "line": 2,
+   "pool": "2vh4287iSY87oZxdT9LpS8vnRZzaWeJ47WiR71A9tX4P",
+   "dex": "meteora",
+   "size_usd": 500.0,
+   "in_live_search": "yes",
+   "status": "alive",
+   "last_trade": "2026-12-07",
+   "entry_vol_1h": 4132429.870776615,
+   "exit_vol_1h": 9889.393313969815,
+   "exit_ratio": null,
+   "exit_v24": 261585.34813220898,
+   "modelled_fill_usd": 4427.469939256057,
+   "modelled_fill_pct": 0.9963810899635965,
+   "entry_impact": 0.0002783050929963732,
+   "last_trade_before_exit": "2025-05-29 02:00",
+   "_created": "2025-04-29T00:48:41+00:00",
+   "flags": [],
+   "primary": "NO FLAG",
+   "why": "No flag: nothing in the data contradicts the trade as entered."
+  },
+  {
+   "line": 3,
+   "pool": "2z5DLiDjMGvTcMEG6ExQDdUb781CVtYXbqYTBKmA4ths",
+   "dex": "pumpswap",
+   "size_usd": 500.0,
+   "in_live_search": "yes",
+   "status": "alive",
+   "last_trade": "2026-12-07",
+   "entry_vol_1h": 3721441.0670594517,
+   "exit_vol_1h": 93508.21088604906,
+   "exit_ratio": null,
+   "exit_v24": 766394.363539297,
+   "modelled_fill_usd": 3653.233070572236,
+   "modelled_fill_pct": 0.997174398918088,
+   "entry_impact": 0.0012114997585407474,
+   "last_trade_before_exit": "2025-05-30 22:00",
+   "_created": "2025-04-30T20:30:11+00:00",
+   "flags": [],
+   "primary": "NO FLAG",
+   "why": "No flag: nothing in the data contradicts the trade as entered."
+  },
+  {
+   "line": 4,
+   "pool": "3PffTrmfWe23GTNH6XNERGzzUkLDiPTejJpH9DK3R28u",
+   "dex": "pumpswap",
+   "size_usd": 500.0,
+   "in_live_search": "yes",
+   "status": "alive",
+   "last_trade": "2026-12-09",
+   "entry_vol_1h": 45445.66039566057,
+   "exit_vol_1h": 4182.001038673645,
+   "exit_ratio": null,
+   "exit_v24": 250715.01293707878,
+   "modelled_fill_usd": 6245.2275544478425,
+   "modelled_fill_pct": 0.9958618682929279,
+   "entry_impact": 0.010088195749710796,
+   "last_trade_before_exit": "2025-05-26 02:00",
+   "_created": "2025-04-26T00:44:13+00:00",
+   "flags": [],
+   "primary": "NO FLAG",
+   "why": "No flag: nothing in the data contradicts the trade as entered."
+  },
+  {
+   "line": 5,
+   "pool": "1oCzQDeezUsnJWscfXvygVJVMkLLEoKYjVw65YANTCs",
+   "dex": "raydium",
+   "size_usd": 500.0,
+   "in_live_search": "no",
+   "status": "dead",
+   "last_trade": "2025-09-19",
+   "entry_vol_1h": 26.8539843,
+   "exit_vol_1h": 85.87642631647687,
+   "exit_ratio": null,
+   "exit_v24": 0.0,
+   "modelled_fill_usd": 0.0,
+   "modelled_fill_pct": 0.0,
+   "entry_impact": 0.5918422224927091,
+   "last_trade_before_exit": "2025-05-09 18:00",
+   "_created": "2025-04-08T14:16:10+00:00",
+   "flags": [
+    "UNTRADABLE EXIT PRICE",
+    "~$0 EXIT FILL (modelled)",
+    "THIN ENTRY",
+    "DEAD NOW"
+   ],
+   "primary": "UNTRADABLE EXIT PRICE",
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $26.85 traded in the entry hour, less than the $500 trade. The exit hour traded $85.88, less than the $500 position (prereg D3 rule). Modelled sale returns 0.00% of the position's value (modelled)."
+  },
+  {
+   "line": 6,
+   "pool": "26wpgGSgjmzB1WmDYBEWktZj2WGKHHhXptLtWTgBAuYc",
+   "dex": "raydium",
+   "size_usd": 500.0,
+   "in_live_search": "no",
+   "status": "dead",
+   "last_trade": "2025-07-07",
+   "entry_vol_1h": 10.178845313419997,
+   "exit_vol_1h": 0.008953283949999998,
+   "exit_ratio": 0.291326444771856,
+   "exit_v24": 0.0,
+   "modelled_fill_usd": 0.0,
+   "modelled_fill_pct": 0.0,
+   "entry_impact": 0.02894388473842908,
+   "last_trade_before_exit": "2025-04-23 01:00",
+   "_created": "2025-04-02T06:06:31+00:00",
+   "flags": [
+    "UNTRADABLE EXIT PRICE",
+    "~$0 EXIT FILL (modelled)",
+    "THIN ENTRY",
+    "DEAD NOW"
+   ],
+   "primary": "UNTRADABLE EXIT PRICE",
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $10.18 traded in the entry hour, less than the $500 trade. The exit hour traded $0.01, less than the $500 position (prereg D3 rule). Its close is 0.291\u00d7 the close of the last hour that traded at least $500. Modelled sale returns 0.00% of the position's value (modelled)."
+  },
+  {
+   "line": 7,
+   "pool": "12yRqnFU1xfsJqA3HXN236z2iEHoAWSGfvymCa7i3XNW",
+   "dex": "raydium-clmm",
+   "size_usd": 500.0,
+   "in_live_search": "no",
+   "status": "dead",
+   "last_trade": "2025-04-11",
+   "entry_vol_1h": 1320995.1891494854,
+   "exit_vol_1h": 643084.5420125424,
+   "exit_ratio": null,
+   "exit_v24": 11524521.126354741,
+   "modelled_fill_usd": 0.0,
+   "modelled_fill_pct": 0.0,
+   "entry_impact": 0.0008636999135621933,
+   "last_trade_before_exit": "2025-04-12 16:00",
+   "_created": "2025-04-12T09:05:45+00:00",
+   "flags": [
+    "~$0 EXIT FILL (modelled)",
+    "DEAD NOW"
+   ],
+   "primary": "~$0 EXIT FILL (modelled)",
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Concentrated-liquidity DEX: modelled impact likely overstated. Modelled sale returns 0.00% of the position's value (modelled)."
+  },
+  {
+   "line": 8,
+   "pool": "13X3cBf4pNQVJ3z3YF6UT95SnwvvbFEMfUd8aM79GdhB",
+   "dex": "pumpswap",
+   "size_usd": 500.0,
+   "in_live_search": "no",
+   "status": "dead",
+   "last_trade": "2026-11-12",
+   "entry_vol_1h": 4879.27089244453,
+   "exit_vol_1h": 5.577240757672731,
+   "exit_ratio": null,
+   "exit_v24": 0.0,
+   "modelled_fill_usd": 0.0,
+   "modelled_fill_pct": 0.0,
+   "entry_impact": 0.008345142756022227,
+   "last_trade_before_exit": "2025-05-06 03:00",
+   "_created": "2025-04-07T09:44:11+00:00",
+   "flags": [
+    "UNTRADABLE EXIT PRICE",
+    "~$0 EXIT FILL (modelled)",
+    "DEAD NOW"
+   ],
+   "primary": "UNTRADABLE EXIT PRICE",
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. The exit hour traded $5.58, less than the $500 position (prereg D3 rule). Modelled sale returns 0.00% of the position's value (modelled)."
+  },
+  {
+   "line": 9,
+   "pool": "12VGCoTPz6oecXD9y2zMN3BZyqdg2d7kTAJRsxAm7UBH",
+   "dex": "pumpswap",
+   "size_usd": 500.0,
+   "in_live_search": "no",
+   "status": "dead",
+   "last_trade": "2026-11-12",
+   "entry_vol_1h": 9030.355438410545,
+   "exit_vol_1h": 2877.5105333309525,
+   "exit_ratio": null,
+   "exit_v24": 1081.101931921899,
+   "modelled_fill_usd": 264.0838089322031,
+   "modelled_fill_pct": 0.9813254030231368,
+   "entry_impact": 0.031219291363269477,
+   "last_trade_before_exit": "2025-07-08 21:00",
+   "_created": "2025-06-08T19:28:26+00:00",
+   "flags": [
+    "DEAD NOW"
+   ],
+   "primary": "DEAD NOW",
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves."
+  },
+  {
+   "line": 10,
+   "pool": "12hoTS8WzNPoZbvdYQfnu5wgFGxJDoqiQC42Y3PVRKV1",
+   "dex": "raydium",
+   "size_usd": 500.0,
+   "in_live_search": "no",
+   "status": "dead",
+   "last_trade": "2025-07-08",
+   "entry_vol_1h": 1.0463288609799999,
+   "exit_vol_1h": 0.0018869587115106722,
+   "exit_ratio": 0.7954544692555541,
+   "exit_v24": 0.0,
+   "modelled_fill_usd": 0.0,
+   "modelled_fill_pct": 0.0,
+   "entry_impact": 0.10759114231713507,
+   "last_trade_before_exit": "2025-05-18 00:00",
+   "_created": "2025-04-13T15:29:16+00:00",
+   "flags": [
+    "UNTRADABLE EXIT PRICE",
+    "~$0 EXIT FILL (modelled)",
+    "THIN ENTRY",
+    "DEAD NOW"
+   ],
+   "primary": "UNTRADABLE EXIT PRICE",
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $1.05 traded in the entry hour, less than the $500 trade. The exit hour traded $0.00, less than the $500 position (prereg D3 rule). Its close is 0.795\u00d7 the close of the last hour that traded at least $500. Modelled sale returns 0.00% of the position's value (modelled)."
+  }
+ ],
+ "summary": {
+  "n": 10,
+  "dead": 7,
+  "exits": 10,
+  "untradable": 5,
+  "zero_fill": 5,
+  "survivor_note": null
+ }
+}

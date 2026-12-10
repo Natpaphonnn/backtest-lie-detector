@@ -125,6 +125,17 @@ HTML = r"""<!DOCTYPE html>
   #tip { position:absolute; pointer-events:none; display:none; background:#1B1C1F; border:1px solid var(--line); padding:7px 9px;
          font:400 11px/1.5 'IBM Plex Mono', monospace; color:var(--ink); white-space:nowrap; z-index:5; }
   #tip .g { color:var(--grey); }
+  /* phones: stack the copy above the number, let the bottom bar wrap */
+  @media (max-width: 560px) {
+    #top { flex-direction:column; align-items:flex-start; gap:8px; padding:12px 14px 10px; }
+    #line { font-size:21px; }
+    #right { text-align:left; white-space:normal; }
+    #count { font-size:44px; }
+    #onein { height:auto; }
+    #bound { margin:4px 0 0 0; max-width:none; }
+    #bottom { flex-wrap:wrap; gap:10px 14px; padding:10px 14px; }
+    .leg { order:3; width:100%; gap:8px 12px; }
+  }
 </style></head>
 <body>
 <div id="wrap">

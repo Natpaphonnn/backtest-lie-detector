@@ -87,7 +87,7 @@
    "exit_ratio": 10063707.457334222,
    "exit_v24": 35489640.43242729,
    "modelled_fill_usd": 811971.1878553098,
-   "modelled_fill_pct": 10878.23633454709,
+   "modelled_fill_pct": 10878.237004412995,
    "entry_impact": 0.0005135027959647215,
    "last_trade_before_exit": "2025-06-22 13:00",
    "_created": "2025-06-21T13:17:37+00:00",
@@ -111,7 +111,7 @@
    "exit_ratio": null,
    "exit_v24": 261585.34813220898,
    "modelled_fill_usd": 4427.469939256057,
-   "modelled_fill_pct": 0.9963810899635965,
+   "modelled_fill_pct": 0.9963923422262164,
    "entry_impact": 0.0002783050929963732,
    "last_trade_before_exit": "2025-05-29 02:00",
    "_created": "2025-04-29T00:48:41+00:00",
@@ -132,7 +132,7 @@
    "exit_ratio": null,
    "exit_v24": 766394.363539297,
    "modelled_fill_usd": 3653.233070572236,
-   "modelled_fill_pct": 0.997174398918088,
+   "modelled_fill_pct": 0.9971880467524811,
    "entry_impact": 0.0012114997585407474,
    "last_trade_before_exit": "2025-05-30 22:00",
    "_created": "2025-04-30T20:30:11+00:00",
@@ -153,7 +153,7 @@
    "exit_ratio": null,
    "exit_v24": 250715.01293707878,
    "modelled_fill_usd": 6245.2275544478425,
-   "modelled_fill_pct": 0.9958618682929279,
+   "modelled_fill_pct": 0.9958698412759747,
    "entry_impact": 0.010088195749710796,
    "last_trade_before_exit": "2025-05-26 02:00",
    "_created": "2025-04-26T00:44:13+00:00",
@@ -185,7 +185,7 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $26.85 traded in the entry hour, less than the $500 trade. The exit hour traded $85.88, less than the $500 position (prereg D3 rule). Modelled sale returns 0.00% of the position's value (modelled)."
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $26.85 traded in the entry hour, less than the $500 trade. The exit hour traded $85.88, less than the $500 position (prereg D3 rule). Modelled sale returns $0.00, 0.00% of the position's $527.63 value: the 24 h before the exit traded $0, too little for the model to absorb the sale (modelled)."
   },
   {
    "line": 6,
@@ -211,7 +211,7 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $10.18 traded in the entry hour, less than the $500 trade. The exit hour traded $0.01, less than the $500 position (prereg D3 rule). Its close is 0.291\u00d7 the close of the last hour that traded at least $500. Modelled sale returns 0.00% of the position's value (modelled)."
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $10.18 traded in the entry hour, less than the $500 trade. The exit hour traded $0.01, less than the $500 position (prereg D3 rule). Its close is 0.291\u00d7 the close of the last hour that traded at least $500. Modelled sale returns $0.00, 0.00% of the position's $3,571,570.18 value: the 24 h before the exit traded $0, too little for the model to absorb the sale (modelled)."
   },
   {
    "line": 7,
@@ -226,16 +226,15 @@
    "exit_ratio": null,
    "exit_v24": 11524521.126354741,
    "modelled_fill_usd": 0.0,
-   "modelled_fill_pct": 0.0,
+   "modelled_fill_pct": 0.9974999247513017,
    "entry_impact": 0.0008636999135621933,
    "last_trade_before_exit": "2025-04-12 16:00",
    "_created": "2025-04-12T09:05:45+00:00",
    "flags": [
-    "~$0 EXIT FILL (modelled)",
     "DEAD NOW"
    ],
-   "primary": "~$0 EXIT FILL (modelled)",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Concentrated-liquidity DEX: modelled impact likely overstated. Modelled sale returns 0.00% of the position's value (modelled)."
+   "primary": "DEAD NOW",
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Concentrated-liquidity DEX: modelled impact likely overstated. At this hour's close the position is worth $0.02: the price fell 99.996% from your $500 entry, so the trade lost almost everything at the price itself, whatever the depth."
   },
   {
    "line": 8,
@@ -260,7 +259,7 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. The exit hour traded $5.58, less than the $500 position (prereg D3 rule). Modelled sale returns 0.00% of the position's value (modelled)."
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. The exit hour traded $5.58, less than the $500 position (prereg D3 rule). Modelled sale returns $0.00, 0.00% of the position's $124.07 value: the 24 h before the exit traded $0, too little for the model to absorb the sale (modelled)."
   },
   {
    "line": 9,
@@ -275,7 +274,7 @@
    "exit_ratio": null,
    "exit_v24": 1081.101931921899,
    "modelled_fill_usd": 264.0838089322031,
-   "modelled_fill_pct": 0.9813254030231368,
+   "modelled_fill_pct": 0.981511201123935,
    "entry_impact": 0.031219291363269477,
    "last_trade_before_exit": "2025-07-08 21:00",
    "_created": "2025-06-08T19:28:26+00:00",
@@ -309,7 +308,7 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $1.05 traded in the entry hour, less than the $500 trade. The exit hour traded $0.00, less than the $500 position (prereg D3 rule). Its close is 0.795\u00d7 the close of the last hour that traded at least $500. Modelled sale returns 0.00% of the position's value (modelled)."
+   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $1.05 traded in the entry hour, less than the $500 trade. The exit hour traded $0.00, less than the $500 position (prereg D3 rule). Its close is 0.795\u00d7 the close of the last hour that traded at least $500. Modelled sale returns $0.00, 0.00% of the position's $450.37 value: the 24 h before the exit traded $0, too little for the model to absorb the sale (modelled)."
   }
  ],
  "summary": {
@@ -317,7 +316,7 @@
   "dead": 7,
   "exits": 10,
   "untradable": 5,
-  "zero_fill": 5,
+  "zero_fill": 4,
   "survivor_note": null
  }
 }

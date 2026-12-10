@@ -277,14 +277,14 @@ def test_case4_per_check_call_cap():
 EX_ENTRY, EX_PRINT = pd.Timestamp("2025-06-21T16:00:00Z"), pd.Timestamp("2025-06-22T13:00:00Z")
 
 
-def _exhibit_like() -> FakePool:
+def _exhibit_like(heavy: float = 1.5e6) -> FakePool:
     """Synthetic candles shaped like the exhibit: heavy trading, quiet hours, then one $2.60 print at a price
     ~10,000,000x the last close that traded $500 (the real candles are not in the repo)."""
     last_ok = int(pd.Timestamp("2025-06-21T22:00:00Z").timestamp())
     xh = int(EX_PRINT.timestamp())
 
     def vol(t):
-        return 2.60 if t == xh else (1.5e6 if t <= last_ok else (0.4 if t < xh else 0.0))
+        return 2.60 if t == xh else (heavy if t <= last_ok else (0.4 if t < xh else 0.0))
 
     def price(t):
         return 1639.54 if t == xh else 0.000162916
@@ -293,6 +293,9 @@ def _exhibit_like() -> FakePool:
 
 
 def test_case5_exhibit_csv_is_untradable_not_zero_fill():
+    """Case 5 (expectation as decided 10 Dec): the exhibit's exit hour fails D3, so the position is valued at the last
+    close that traded at least $500, not at the dust print. Against that value the modelled sale is large, so it is
+    not "~$0 fill"; the WHY says the depth model calls the exit fillable and that this is the artefact."""
     csv = ("﻿POOL_ADDRESS,ENTRY_TIME,EXIT_TIME,SIZE_USD\n"
            f"{EXHIBIT},{EX_ENTRY.isoformat()},{EX_PRINT.isoformat()},500\n"
            f"{addr(1, 'E')},2025-06-22T10:00:00Z,2025-06-21T10:00:00Z,500\n"
@@ -310,6 +313,42 @@ def test_case5_exhibit_csv_is_untradable_not_zero_fill():
     assert x["exit_ratio"] == pytest.approx(1639.54 / 0.000162916, rel=1e-6)
     assert ck.ZERO_FILL not in x["flags"]
     assert "calls this exit fillable" in x["why"] and "$2.60" in x["why"]
+    assert x["modelled_fill_pct"] > ck.ZERO_FILL_FRAC     # proceeds vs the position at the last tradable close
+
+
+def test_untradable_exit_values_position_at_last_tradable_close():
+    """Same candles, but valued at the dust print the position would be worth ~10,000,000x more and the sale would
+    look like ~0.1% of it: the rule must use the last tradable close."""
+    rows = [ck.Row(1, EXHIBIT, EX_ENTRY, EX_PRINT, 500.0)]
+    src, _ = live([_exhibit_like(heavy=1e5)])
+    x = ck.run_check(rows, {}, src, CM(), now=NOW).results[0]
+    tokens_value_at_print = x["modelled_fill_usd"] / x["modelled_fill_pct"] * (1639.54 / 0.000162916)
+    assert x["modelled_fill_usd"] < ck.ZERO_FILL_FRAC * tokens_value_at_print
+    assert ck.ZERO_FILL not in x["flags"]
+
+
+def test_price_collapse_with_heavy_volume_is_not_a_zero_fill():
+    """Demo row 7 (12yRqn…): the price falls 99.996% inside the exit hour while $643k trades. The position is worth
+    cents; the flat $0.05 network fee must not turn that into a "~$0 EXIT FILL" (a depth flag). The WHY says why."""
+    c = NOW - pd.Timedelta(days=10)
+    e = c.floor("h") + pd.Timedelta(hours=3)
+    x_h = int((e + pd.Timedelta(hours=4)).timestamp())
+    p = FakePool(addr(1, "K"), c, lambda t: 6e5 if t == x_h else 1.3e6, reserve=100, dex="raydium-clmm")
+    p.price = lambda t: 1.77e-8 if t >= x_h else 4.42e-4
+    src, _ = live([p])
+    x = ck.run_check([ck.Row(1, p.address, e, e + pd.Timedelta(hours=4), 500.0)], {}, src, CM(), now=NOW).results[0]
+    assert ck.ZERO_FILL not in x["flags"] and ck.UNTRADABLE not in x["flags"]
+    assert "the price fell 99.99" in x["why"] and "whatever the depth" in x["why"]
+
+
+def test_zero_fill_when_nothing_traded_in_the_24h_before_exit():
+    c = NOW - pd.Timedelta(days=10)
+    e = c.floor("h") + pd.Timedelta(hours=3)
+    x_h = int((e + pd.Timedelta(days=3)).timestamp())
+    p = FakePool(addr(2, "K"), c, lambda t: 5000.0 if t < x_h - 30 * H or t == x_h else 0.0, reserve=100)
+    src, _ = live([p])
+    x = ck.run_check([ck.Row(1, p.address, e, e + pd.Timedelta(days=3), 500.0)], {}, src, CM(), now=NOW).results[0]
+    assert ck.ZERO_FILL in x["flags"] and "too little for the model to absorb" in x["why"]
 
 
 def test_case5_exhibit_in_precomputed_demo_matches_the_study():
@@ -368,6 +407,11 @@ def test_case7_daily_cap_blocks_every_call():
 def test_case7_page_without_key_makes_no_call(use_results):
     at = AppTest.from_file("../app/pages/check.py", default_timeout=30).run()
     assert not at.exception and any("Demo: 10 pools" in s.value for s in at.subheader)
+    demo = at.dataframe[0].value                                 # the demo table renders, short ids, all columns
+    assert list(demo.columns) == ["LINE", "POOL", "FLAG", "ALSO FLAGGED", "EXIT-HOUR $", "EXIT ÷ TRADABLE",
+                                  "MODELLED FILL $"]
+    assert demo["POOL"].iloc[0] == "4zt9…PQFk" and demo["EXIT ÷ TRADABLE"].iloc[0] == "10,063,707×"
+    assert any(EXHIBIT in t.value and "$2.60" in t.value for t in at.text)  # full address + reason in the WHY line
     at.text_area(key="check_paste").input(f"{SOL_USDC}\n{EXHIBIT}\n").run()
     at.button[0].click().run()                                   # use_results fails the test on any API call
     assert not at.exception
@@ -448,6 +492,7 @@ def test_parse_paste_urls_dedupe_and_size():
 
 def test_parse_csv_limits_and_errors():
     assert ck.parse_csv(b"x" * (ck.MAX_UPLOAD_BYTES + 1))[2] == "The file is larger than 200 KB."
+    assert ck.parse_csv(b"pool_address\n" + b"x" * (ck.MAX_UPLOAD_BYTES - 20))[2] is None
     assert "pool_address column" in ck.parse_csv(b"address,when\nabc,1\n")[2]
     csv = (f"pool_address,entry_time,size_usd\n{EXHIBIT},not a time,500\n{SOL_USDC},,5\n"
            f"{addr(1)},2025-01-01,abc\n").encode()

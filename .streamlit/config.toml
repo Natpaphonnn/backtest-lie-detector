@@ -34,7 +34,6 @@ secondaryBackgroundColor = "#131416"
 
 [server]
 headless = true
-maxUploadSize = 1  # MB; the only upload (Check your backtest) accepts up to 200 KB
 
 [client]
 toolbarMode = "viewer"

@@ -8,18 +8,29 @@ import streamlit as st
 
 from app.common import LIVE_PAUSED, attribution, live_budget, load_results, results_fingerprint, risk_note
 from graveyard import config
-from graveyard.checker import (CALLS_PER_SESSION, LEGEND, MAX_ROWS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, CallMeter,
-                               CheckClient, LiveSource, cohort_lookup, fmt_ratio, parse_csv, parse_paste, report,
-                               run_check, summary)
+from graveyard.checker import (CALLS_PER_SESSION, LEGEND, MAX_ROWS, MAX_UPLOAD_BYTES, SIZE_DEFAULT, SIZE_MAX,
+                               SIZE_MIN, CallMeter, CheckClient, LiveSource, cohort_lookup, fmt_ratio, parse_csv,
+                               parse_paste, report, run_check, summary)
 from graveyard.costs import CostModel
 from graveyard.report import cost_model
 
 DEMO_FILE = Path(__file__).resolve().parent.parent / "check_demo.json"
 LIVE_OFF = "Live checks are off: no CoinGecko API key is configured for this app."
-TABLE_COLS = {"line": "LINE", "pool": "POOL", "primary": "FLAG", "exit_vol_1h": "EXIT-HOUR VOLUME $",
-              "exit_ratio": "EXIT CLOSE ÷ LAST TRADABLE CLOSE", "modelled_fill_usd": "MODELLED EXIT FILL $",
-              "entry_vol_1h": "ENTRY-HOUR VOLUME $", "status": "TODAY", "last_trade": "LAST TRADE",
-              "in_live_search": "IN LIVE SEARCH", "other_flags": "OTHER FLAGS"}
+TABLE_COLS = {"line": "LINE", "pool_short": "POOL", "primary": "FLAG", "also": "ALSO FLAGGED",
+              "exit_vol_1h": "EXIT-HOUR $", "exit_ratio_txt": "EXIT ÷ TRADABLE",
+              "modelled_fill_usd": "MODELLED FILL $"}
+WIDTHS = {"LINE": 44, "POOL": 100, "FLAG": 186, "ALSO FLAGGED": 384, "EXIT-HOUR $": 104, "EXIT ÷ TRADABLE": 124,
+          "MODELLED FILL $": 116}  # fits 1440 px; full pool, status, entry hour and the reason go in the WHY line
+# parse_csv rejects files over MAX_UPLOAD_BYTES. The widget can only state whole MB, so its hint is replaced with the
+# real limit: the one place the limit is shown.
+MAX_UPLOAD_KB = MAX_UPLOAD_BYTES // 1000
+UPLOAD_HINT_CSS = ("<style>[data-testid='stFileUploaderDropzoneInstructions'] span {display: none;}"
+                   "[data-testid='stFileUploaderDropzoneInstructions'] > div::after {content: '%d KB per file \\2022  "
+                   "CSV'; font-size: 0.875rem; opacity: 0.7;}</style>" % MAX_UPLOAD_KB)
+
+
+def short(a: str) -> str:
+    return f"{a[:4]}…{a[-4:]}" if isinstance(a, str) and len(a) > 12 else a
 
 st.title("Check your backtest")
 st.caption("TOOL · not part of the pre-registered study")
@@ -51,40 +62,41 @@ def show_results(results: list[dict], summ: dict, key: str, your: bool = True) -
     if summ.get("exits"):
         st.markdown(f"**{summ['untradable']} of {'your ' if your else ''}{summ['exits']} exits fall in an hour where "
                     f"less than {'your trade size' if your else '$500'} traded.**")
-        st.markdown(f"{summ['zero_fill']} exits would fill at about $0 under our depth model (modelled).")
+        st.markdown(f"{summ['zero_fill']} exits would fill at about $0 under our depth model (modelled). A row shows "
+                    "its first flag under FLAG and the rest under ALSO FLAGGED.")
     if summ.get("n"):
         st.markdown(f"{summ['dead']} of {summ['n']} pools are dead today (the study's alive rule).")
     if summ.get("survivor_note"):
         st.info(summ["survivor_note"])
     df = pd.DataFrame(results)
-    df["other_flags"] = [", ".join(f for f in fl if f != p) for fl, p in zip(df["flags"], df["primary"])]
-    for c in TABLE_COLS:
-        if c not in df:
-            df[c] = None
-    for c in ("entry_vol_1h", "exit_vol_1h", "modelled_fill_usd"):
-        df[c] = pd.to_numeric(df[c], errors="coerce")
+    df["also"] = [", ".join(f for f in fl if f != p) for fl, p in zip(df["flags"], df["primary"])]
+    df["pool_short"] = df["pool"].map(short)
+    for c in ("entry_vol_1h", "exit_vol_1h", "modelled_fill_usd", "exit_ratio"):
+        df[c] = pd.to_numeric(df.get(c), errors="coerce") if c in df else float("nan")
+    df["exit_ratio_txt"] = df["exit_ratio"].map(lambda r: "—" if pd.isna(r) else fmt_ratio(r))
     view = df[list(TABLE_COLS)].rename(columns=TABLE_COLS)
-    view["EXIT CLOSE ÷ LAST TRADABLE CLOSE"] = df["exit_ratio"].map(
-        lambda r: "—" if r is None or pd.isna(r) else fmt_ratio(r))
+    cfg = {c: st.column_config.Column(width=w) for c, w in WIDTHS.items()}
+    for c in ("EXIT-HOUR $", "MODELLED FILL $"):
+        cfg[c] = st.column_config.NumberColumn(format="dollar", width=WIDTHS[c])
     ev = st.dataframe(view, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
-                      key=f"tbl_{key}",
-                      column_config={c: st.column_config.NumberColumn(format="dollar") for c in
-                                     ("ENTRY-HOUR VOLUME $", "EXIT-HOUR VOLUME $", "MODELLED EXIT FILL $")})
+                      key=f"tbl_{key}", column_config=cfg)
     sel = (ev.selection.rows if ev is not None and hasattr(ev, "selection") else []) or []
-    i = sel[0] if sel else 0
-    st.caption("Why (select a row to read its flag):")
-    st.text(f"{df['pool'].iloc[i]}: {df['why'].iloc[i]}")
+    x = df.iloc[sel[0] if sel else 0]
+    st.caption("Why (select a row to read its flags):")
+    ev_txt = "" if pd.isna(x.get("entry_vol_1h")) else f" · entry hour traded ${x['entry_vol_1h']:,.2f}"
+    st.text(f"{x['pool']}\n{x.get('status', 'unknown')} today · last trade {x.get('last_trade', '—')} · in today's "
+            f"live search: {x.get('in_live_search', 'not checked')}{ev_txt}\n{x['why']}")
     with st.expander("What the flags mean"):
         st.dataframe(pd.DataFrame({"FLAG": list(LEGEND), "MEANING": list(LEGEND.values())}), hide_index=True,
                      width="stretch")
 
-
 data = load_results()
 c1, c2 = st.columns([3, 2])
-pasted = c1.text_area(f"Pool addresses, one per line, up to {MAX_ROWS} (GeckoTerminal or Solscan links work)", height=120,
-                      key="check_paste")
-upload = c2.file_uploader("…or a CSV up to 200 KB: pool_address, entry_time, exit_time, size_usd (UTC)", type=["csv"],
-                          key="check_csv")
+pasted = c1.text_area(f"Pool addresses, one per line, up to {MAX_ROWS} (GeckoTerminal or Solscan links work)",
+                      height=120, key="check_paste")
+upload = c2.file_uploader("…or a CSV: pool_address, entry_time, exit_time, size_usd (times in UTC)", type=["csv"],
+                          key="check_csv", max_upload_size=1)
+st.html(UPLOAD_HINT_CSS)
 size = c2.number_input("Trade size for pasted addresses (USD)", SIZE_MIN, SIZE_MAX, SIZE_DEFAULT, step=100.0)
 go = st.button("Check", type="primary")
 
@@ -136,7 +148,7 @@ if go and (pasted.strip() or upload is not None):
             st.download_button("Download the report (CSV)", report(res.results, rows).to_csv(index=False),
                                "backtest_check.csv", "text/csv")
             if source is not None:
-                st.caption(f"{res.calls} CoinGecko calls for this check.")
+                st.caption(f"{res.calls} CoinGecko call{'' if res.calls == 1 else 's'} for this check.")
         if off:
             st.caption(off)
 elif go:

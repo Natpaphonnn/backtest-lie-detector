@@ -21,7 +21,7 @@ from typing import Callable, Protocol
 import pandas as pd
 
 from .client import APIError, OnchainClient
-from .costs import CostModel, buy_impact, execute_buy, execute_sell
+from .costs import CostModel, buy_impact, execute_buy, execute_sell, sell_proceeds
 from .engine import H, _arrays, _v24_before
 from .fetch import OHLCV_COLS, parse_pool
 from .posthoc import is_tradable_candle
@@ -32,11 +32,12 @@ MAX_ROWS = 50
 MAX_UPLOAD_BYTES = 200_000
 SIZE_DEFAULT, SIZE_MIN, SIZE_MAX = 500.0, 10.0, 100_000.0
 MODEL_MAX_AGE_H = 24 * DATA_DAYS_AFTER_LAUNCH  # 888 h: the oldest pool age the study's engine ever filled at
-ZERO_FILL_FRAC = 0.01                           # "~$0 exit fill": modelled proceeds under 1% of the position's value
+ZERO_FILL_FRAC = 0.01  # "~$0 exit fill": modelled proceeds, before the flat network fee, under 1% of position value
+COLLAPSE_FRAC = 0.01   # position worth under 1% of the trade size at the exit price: the price, not depth, took it
 HOURLY_ROWS, DAILY_ROWS = 30, 31
 CALLS_PER_CHECK, CALLS_PER_SESSION = 160, 600
 TIME_CAP_S = 60.0
-CL_DEX_HINTS = ("clmm", "dlmm", "whirlpool")    # concentrated-liquidity DEX ids (plus "orca", whose pools are whirlpools)
+CL_DEX_HINTS = ("clmm", "dlmm", "whirlpool")  # concentrated-liquidity DEX ids (plus "orca": its pools are whirlpools)
 
 # ---------------------------------------------------------------- tags, in order of precedence (FABLE R6 §C 4.5)
 NOT_A_POOL, NOT_CHECKED = "NOT A POOL", "NOT CHECKED"
@@ -137,7 +138,7 @@ def parse_time(s: str) -> pd.Timestamp | None:
 def parse_csv(data: bytes, now: pd.Timestamp | None = None) -> tuple[list[Row], list[Rejected], str | None]:
     """Rows, rejected rows, and a file-level error (None if the file could be read)."""
     if len(data) > MAX_UPLOAD_BYTES:
-        return [], [], "The file is larger than 200 KB."
+        return [], [], f"The file is larger than {MAX_UPLOAD_BYTES // 1000} KB."
     now = now or pd.Timestamp.now(tz="UTC")
     try:
         df = pd.read_csv(io.StringIO(data.decode("utf-8-sig", errors="replace")), dtype=str, keep_default_na=False,
@@ -448,10 +449,20 @@ def evaluate(row: Row, meta: dict, status: dict, h_entry: pd.DataFrame | None, h
                 ref = float(prior.close.iloc[-1]) if untradable and len(prior) else mid
                 value = toks * ref
                 sell = execute_sell(toks, mid, v24, fee, cm, age)
-                out["modelled_fill_usd"], out["modelled_fill_pct"] = sell.usd, sell.usd / value if value else None
-                if value and sell.usd < ZERO_FILL_FRAC * value:
+                # The 1% test measures depth: proceeds after price impact and pool fee but before the flat $0.05
+                # network fee, which alone would zero any position worth a few cents.
+                depth_out = sell_proceeds(toks * mid * (1 - cm.fee_frac(fee)), cm.quote_reserve(v24, age))
+                out["modelled_fill_usd"], out["modelled_fill_pct"] = sell.usd, depth_out / value if value else None
+                worth = toks * mid
+                if tokens is not None and worth < COLLAPSE_FRAC * size:
+                    why.append(f"At this hour's close the position is worth ${worth:,.2f}: the price fell "
+                               f"{1 - worth / size:.3%} from your ${size:,.0f} entry, so the trade lost almost "
+                               "everything at the price itself, whatever the depth.")
+                if value and depth_out < ZERO_FILL_FRAC * value:
                     flags.append(ZERO_FILL)
-                    why.append(f"Modelled sale returns {sell.usd / value:.2%} of the position's value (modelled).")
+                    why.append(f"Modelled sale returns ${depth_out:,.2f}, {depth_out / value:.2%} of the position's "
+                               f"${value:,.2f} value: the 24 h before the exit traded ${v24:,.0f}, too little for the "
+                               "model to absorb the sale (modelled).")
                 elif untradable:
                     why.append(f"The depth model calls this exit fillable (modelled ${sell.usd:,.0f}) because the "
                                f"24 h before it traded ${v24:,.0f}; the exit hour itself traded ${vx:,.2f}. That gap "
@@ -557,8 +568,8 @@ def run_check(rows: list[Row], cohort: dict[str, dict], source: Source | None, c
             continue
         needs_candles = r.entry is not None or r.exit is not None or status is None
         if needs_candles and not live:
-            results[r.line, r.pool] = not_checked(r, f"Status from our 2025 sample; entry and exit not checked: {off}",
-                                                  meta, status)
+            results[r.line, r.pool] = not_checked(r, "Status read from the study's cohort file, not live. Entry and "
+                                                     f"exit not checked. {off}", meta, status)
             continue
         if stop:
             results[r.line, r.pool] = not_checked(r, stop, meta, status or {})

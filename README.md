@@ -2,13 +2,13 @@
 
 **How much of your Solana backtest is real?**
 
-Take {{RESULT_N_TRADES}} Solana launch pools from spring 2025. Buy each one two hours after launch and hold for a
-month. Test that only on the pools still alive today and **{{RESULT_WIN_ALIVE}} of trades make money** (1 in
-{{RESULT_ONE_IN_ALIVE}}). Include the dead pools and **{{RESULT_WIN_ALL_GROSS}}** do; add fees, price impact and a
-1-hour delay and it is **{{RESULT_WIN_ALL_NET}}** (1 in {{RESULT_ONE_IN_NET}}). {{RESULT_STOPPED_SHARE}} of the
+Take 9,494 Solana launch pools from spring 2025. Buy each one two hours after launch and hold for a
+month. Test that only on the pools still alive today and **33.6% of trades make money** (1 in
+3). Include the dead pools and **10.2%** do; add fees, price impact and a
+1-hour delay and it is **3.6%** (1 in 28). 43.8% of the
 positions were in a pool that stopped trading before the exit date, and a default pool query today returns
-{{RESULT_MEGAFILTER_DEAD_SHARE}} of the dead pools, so a backtest built from that query never sees them.
-Pre-registered and run once on a sample of {{RESULT_COHORT_N}} Solana pools launched in Q2 2025, dead ones included.
+1.2% of the dead pools, so a backtest built from that query never sees them.
+Pre-registered and run once on a sample of 22,612 Solana pools launched in Q2 2025, dead ones included.
 
 **Live app:** {{LIVE_APP_URL}} · **3-minute demo:** {{DEMO_VIDEO_URL}} · Data by [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=graveyard-backtester&utm_medium=referral)
 
@@ -36,23 +36,23 @@ Headline results (R4: buy 2 h after launch, hold 30 days, $500; pre-registered, 
 
 | | Value |
 |---|---|
-| Pools in the cohort / still trading | {{RESULT_COHORT_N}} / {{RESULT_ALIVE_N}} |
-| Trades / in pools alive today | {{RESULT_N_TRADES}} / {{RESULT_N_TRADES_ALIVE}} |
-| Share of trades that made money: alive today · all, before costs · all, after costs and 1 h delay | {{RESULT_WIN_ALIVE}} · {{RESULT_WIN_ALL_GROSS}} · {{RESULT_WIN_ALL_NET}} |
-| Gap, alive today vs all, before costs (95% CI) | {{RESULT_GAP_GROSS}} |
-| Median trade, all pools, before costs | {{RESULT_MEDIAN_ALL_GROSS}} |
-| Positions in a pool that stopped trading before exit (pre-registered fallback, §10.7) | {{RESULT_STOPPED_SHARE}} |
-| Trades with a gross return above 100× / of them in dead pools | {{RESULT_ARTEFACT_N}} / {{RESULT_ARTEFACT_DEAD}} |
-| Dead / live pools a megafilter query for their launch hour returns today | {{RESULT_MEGAFILTER_DEAD_SHARE}} / {{RESULT_MEGAFILTER_ALIVE_SHARE}} |
-| Trades too large for the modelled pool depth at $500 | {{RESULT_NOT_EXECUTABLE_500}} |
+| Pools in the cohort / still trading | 22,612 / 117 |
+| Trades / in pools alive today | 9,494 / 116 |
+| Share of trades that made money: alive today · all, before costs · all, after costs and 1 h delay | 33.6% · 10.2% · 3.6% |
+| Gap, alive today vs all, before costs (95% CI) | +23.5 pp [+14.9, +32.5] |
+| Median trade, all pools, before costs | −82% |
+| Positions in a pool that stopped trading before exit (pre-registered fallback, §10.7) | 43.8% |
+| Trades with a gross return above 100× / of them in dead pools | 192 / 189 |
+| Dead / live pools a megafilter query for their launch hour returns today | 1.2% / 84.6% |
+| Trades too large for the modelled pool depth at $500 | 9.1% |
 
 The pre-registered primary metric was the mean return. It is dominated by the last-print exits above, so it is
 shown in the app in full but not quoted here as a return (prereg D3, written after the results were seen).
 
 **Post-hoc, not pre-registered (D3, tag `posthoc-v1`, run once).** If an exit only counts on a candle where at
-least $500 traded, {{RESULT_POSTHOC_STRANDED}} of positions can never be sold, and the share of trades that made
-money, all pools after all three corrections, is between {{RESULT_POSTHOC_WIN_LOW}} (stranded = total loss) and
-{{RESULT_POSTHOC_WIN_HIGH}} (stranded sold at the last tradable close).
+least $500 traded, 91.5% of positions can never be sold, and the share of trades that made
+money, all pools after all three corrections, is between 1.2% (stranded = total loss) and
+5.5% (stranded sold at the last tradable close).
 
 **Post-hoc upper bound (D4, computed after the results were seen).** With zero price impact on both entry and exit,
 the all-pool win rate after all three corrections is 11.6% (about 1 in 9), still 22 pts below the 33.6% survivor-only
@@ -89,14 +89,14 @@ checked against the docs on 9 Dec 2026 (`notes/endpoints.md`).
 | Liquidity calibration by pool age; "would a default pull have found this pool?" | `/onchain/pools/megafilter` |
 | Wallet check | `/onchain/networks/solana/wallets/{address}/trades` |
 
-The finding that shaped the design: of {{RESULT_MEGAFILTER_DEAD_N}} cohort pools that no longer trade, a megafilter
-query for their launch hour returned {{RESULT_MEGAFILTER_DEAD_K}} ({{RESULT_MEGAFILTER_DEAD_SHARE}}); of
-{{RESULT_MEGAFILTER_ALIVE_N}} that still trade, it returned {{RESULT_MEGAFILTER_ALIVE_K}} (queried
-{{RESULT_SNAPSHOT_DATE}}). Megafilter is a discovery tool for live pools. CoinGecko's trades and OHLCV endpoints
+The finding that shaped the design: of 22,495 cohort pools that no longer trade, a megafilter
+query for their launch hour returned 280 (1.2%); of
+117 that still trade, it returned 99 (queried
+2026-12-09). Megafilter is a discovery tool for live pools. CoinGecko's trades and OHLCV endpoints
 still hold the dead pools' full history, and that is what makes a graveyard backtest possible.
 
 Calls are rate-limited to ≤ 200 per minute with retry/backoff, cached as parquet with a manifest, and the API key
-is read only from the environment (`COINGECKO_API_KEY`) or Streamlit secrets. Total calls used: {{RESULT_API_CALLS}}.
+is read only from the environment (`COINGECKO_API_KEY`) or Streamlit secrets. Total calls used: 120,475 for the cohort, labels and candles (plus about 2,800 for probes).
 
 ## How Solana is used
 

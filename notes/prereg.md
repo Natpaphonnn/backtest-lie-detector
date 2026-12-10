@@ -197,6 +197,39 @@ number exists).**
   values. If the high-end mean after all three corrections is still above +1,000%, the panel names the reserve
   proxy as the remaining cause. That threshold only selects the wording; it changes no number.
 
+### D4 — 10 Dec 2026 — post-hoc robustness check of the exit-depth model (written after the results were seen)
+**This entry was written after the pre-registered results were seen.** It adds one diagnostic and changes no
+pre-registered number: the headline stays 33.6% / 10.2% / 3.6%, and nothing is rerun, trimmed or winsorised.
+The diagnostics below were computed post-hoc, not blind: they come from a read-only audit run on 10 Dec, before this
+entry was written. D4 is the last post-hoc entry.
+
+**Question.** In R4 at $500 (k q50, all pools, net, 1 h late), 568 trades are up before costs but lose about 100%
+net. Their exits fill in an hour preceded by under $0.08 of trading in 24 h. The depth proxy Q = k × V24 / 2 (§5)
+is therefore near zero and the sale returns about $0. How much of the 3.6% does this model choice drive?
+
+**Flagged in advance.** §10.4 (prereg-v2, before any backtest): "the reserve proxy R = k × V24 is circular for dying
+pools (V24 → 0 ⇒ the modelled exit approaches −100% by construction)". This is a pre-registered design choice, not
+a code error. Historical 2025 reserves cannot be observed (§5).
+
+**Diagnostic.** Same 9,494 trades, same entries and exit prices; only the depth (or price impact) at the fill is
+swapped. Script `scripts/posthoc_d4.py` (cache-only; it first checks that the engine reproduces every published
+trade), output `data/results/posthoc_d4.json`. All-pool win rate after all three corrections:
+- pre-registered: 3.6% (341 of 9,494);
+- depth from data we have: 3.7% using the exit hour's own volume (348), or 3.7% using each drained pool's
+  reserve at the snapshot (355);
+- entry depth held to the exit: 9.6% (908);
+- no price impact when selling: 10.5% (995);
+- **upper bound**, zero price impact on both entry and exit: 11.6% (1,101), about 1 in 9. This bound buys and sells
+  any size at the printed price, dust prints included, so it is not a realistic estimate.
+
+The survivor-only backtest is 33.6% (39 of 116, gross, on time). Even the upper bound, with zero price impact on both
+entry and exit, is 22 pts below it. On screen, D4 sits inside "Statistical detail" with a "post-hoc · D4" badge, beside the
+pre-registered numbers and never in their place.
+
+**Also recorded.** 10,858 of the 22,612 cohort pools had no trade at or after their first decision time, so no
+entry was possible and they are outside every backtest (§5: fills at the next candle that has trades). Adding
+them could only lower the win rate. The method page now states this count.
+
 ---
 
 ## 10. Amendment v2 — 9 Dec 2026 ("Backtest Lie Detector")

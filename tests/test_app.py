@@ -52,3 +52,30 @@ def test_hero_reproduces_lead_numbers():
     assert round(c["net_win"] / c["n"], 6) == round(lead["all_after_corrections"]["estimate"], 6)
     assert len(hero["f"]) == c["n"] and sum(f & 1 for f in hero["f"]) == c["alive"]
     assert "1 in 28" in build_hero_html(hero)
+    from app.hero import hero_extras
+    d4 = json.loads((root / "posthoc_d4.json").read_text())
+    html = build_hero_html(hero, extras=hero_extras(json.loads((root / "fourth_lie.json").read_text()), d4))
+    assert "39 of 116 · 95% CI 25.0–42.9" in html
+    assert "zero price impact on both entry and exit: 11.6%, about 1 in 9 (post-hoc upper bound, D4)" in html
+    assert "The graveyard · one square = one trade" in html and "· R4 ·" not in html
+    vid = build_hero_html(hero, standalone=True, video=True, extras=hero_extras(None, d4))
+    assert "Add the 9,378 pools that died" in vid and "9,494 trades · Solana launch pools, Q2 2025" in vid
+
+
+def test_posthoc_d4_consistent():
+    """D4 (post-hoc) must keep the pre-registered value as its first row, use the published survivor rate, and the
+    method page must state its never-entered count."""
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    d4 = json.loads((root / "data" / "results" / "posthoc_d4.json").read_text())
+    lead = json.loads((root / "data" / "results" / "fourth_lie.json").read_text())["lead_win_rates"]
+    rows = {r["id"]: r for r in d4["rows"]}
+    assert d4["post_hoc"] is True and d4["deviation"] == "D4"
+    assert round(rows["pre_registered"]["share"], 6) == round(lead["all_after_corrections"]["estimate"], 6)
+    assert d4["survivors_gross_on_time"] == lead["survivors_gross_on_time"]["estimate"]
+    assert rows["e_no_impact"]["share"] >= rows["pre_registered"]["share"]
+    assert f"{d4['never_entered_pools']:,} cohort pools had no trade after the entry time" in \
+        (root / "app" / "pages" / "method.py").read_text().replace("\n", " ")
+    assert "D4" in (root / "notes" / "prereg.md").read_text()

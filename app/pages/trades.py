@@ -29,6 +29,13 @@ else:
     st.caption("Pool shows the first and last 4 characters; open it on Solscan, or select the row to copy the "
                "full address below. Why: 24h volume at exit ≈ $0 means the pre-registered depth model fills the sale "
                "at ≈ $0, so net is −100% even when the last printed price was up.")
+    n_zero = int((t.v24_exit_usd < 1).sum())
+    d4 = data.get("posthoc_d4") or {}
+    ub = next((r["share"] for r in d4.get("rows", []) if r["id"] == "e_no_impact"), None)
+    st.markdown(f"{n_zero:,} of {len(t):,} exits had under $1 traded in the 24 h before the fill; the pre-registered "
+                "depth model fills those at about $0."
+                + (f" Upper bound with zero price impact on both entry and exit: {ub:.1%} of trades win (post-hoc, "
+                   "D4)." if ub is not None and rule == "R4" and size == 500.0 and lag == 1 else ""))
     st.subheader(f"Blotter · {rule} · ${size:,.0f} · {'1h late' if lag else 'on time'} · {len(show):,} trades")
     ts = lambda x: pd.Timestamp(x).strftime("%m-%d %H:%M")  # noqa: E731  (all trades are in 2025)
 
@@ -53,9 +60,10 @@ else:
     r = show.iloc[sel[0]] if sel else (pinned.iloc[0] if len(pinned) else (show.iloc[0] if len(show) else None))
     if r is not None:
         tr = t.loc[r.name]
-        st.subheader(f"Fill math · {tr.pool_address[:6]}…{tr.pool_address[-4:]}")
-        if ex and tr.pool_address == ex.get("pool_address"):
-            st.caption(f"Pinned: the exhibit trade (R4, ${ex['size_usd']:,.0f}, 1 h late). The pool was sold down on "
+        is_ex = bool(ex) and tr.pool_address == ex.get("pool_address")
+        st.subheader("Exhibit: an impossible trade" if is_ex else f"Fill math · {tr.pool_address[:6]}…{tr.pool_address[-4:]}")
+        if is_ex:
+            st.caption(f"Pinned: the exhibit trade (${ex['size_usd']:,.0f} buy, 1 h late). The pool was sold down on "
                        "21 Jun 2025; 15 hours later $2.60 of trading printed a price about ten million times the last "
                        "real close, and the backtest sold at that print.")
         st.code(tr.pool_address, language=None)

@@ -28,25 +28,54 @@ def one_in(hero: dict) -> int:
     return round(c["n"] / c["net_win"])
 
 
-def build_hero_html(hero: dict, standalone: bool = False) -> str:
-    c = hero["counts"]
+def hero_extras(fourth_lie: dict | None, posthoc_d4: dict | None) -> dict:
+    """CIs of the three published rates (fourth_lie.json) and the post-hoc D4 upper bound (posthoc_d4.json)."""
+    out: dict = {}
+    if fourth_lie:
+        lead = fourth_lie["lead_win_rates"]
+        out["ci"] = [[lead[k]["ci_low"], lead[k]["ci_high"]] for k in
+                     ("survivors_gross_on_time", "all_gross_on_time", "all_after_corrections")]
+    if posthoc_d4:
+        out["bound"] = next(r["share"] for r in posthoc_d4["rows"] if r["id"] == "e_no_impact")
+    return out
+
+
+def build_hero_html(hero: dict, standalone: bool = False, extras: dict | None = None, video: bool = False) -> str:
+    """standalone: full-window page (recordings). video: burned-in captions and footer instead of the panel UI."""
+    c, x = hero["counts"], extras or {}
     payload = json.dumps(hero, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     n_dead = c["n"] - c["alive"]
     lines = [
         ["What your backtest sees.", f"Only the {c['alive']:,} pools still alive today."],
-        ["What actually launched.", f"+ the {n_dead:,} pools that died. Same rule, no costs yet."],
-        ["What you could actually have sold.", "+ fees, price impact and a 1-hour delay."],
+        ["Add the pools that died.", f"{n_dead:,} dead pools join the {c['alive']:,}. Same rule, no costs yet."],
+        ["After modelled costs.", "Fees, price impact and a 1-hour delay."],
     ]
+    ci = x.get("ci")
+    counts = [(c["alive_gross_win"], c["alive"]), (c["gross_win"], c["n"]), (c["net_win"], c["n"])]
+    subs = [f"{k:,} of {n:,}" + (f" · 95% CI {100 * ci[i][0]:.1f}–{100 * ci[i][1]:.1f}" if ci else "")
+            for i, (k, n) in enumerate(counts)]
+    bound = x.get("bound")
+    bound_line = ("Pre-registered cost model. With zero price impact on both entry and exit: "
+                  f"{100 * bound:.1f}%, about 1 in {round(1 / bound)} (post-hoc upper bound, D4).") if bound else ""
+    vid = [f"Backtest on pools still alive: 1 trade in {round(c['alive'] / c['alive_gross_win'])} wins",
+           f"Add the {n_dead:,} pools that died",
+           f"With modelled costs: 1 in {one_in(hero)}",
+           (f"Zero price impact (entry and exit): 1 in {round(1 / bound)}" if bound else ""),
+           f"{c['n']:,} trades · Solana launch pools, Q2 2025 · Data by CoinGecko API"]
     return HTML.replace("__DATA__", payload) \
         .replace("__LINES__", json.dumps(lines, ensure_ascii=False)) \
+        .replace("__SUBS__", json.dumps(subs, ensure_ascii=False)) \
+        .replace("__VID__", json.dumps(vid, ensure_ascii=False)) \
+        .replace("__VIDEO__", "true" if video else "false") \
+        .replace("__BOUND__", bound_line) \
         .replace("__ONEIN__", f"1 in {one_in(hero)}") \
         .replace("__HEIGHT__", "100vh" if standalone else "100%") \
         .replace("__SCALE__", "1.35" if standalone else "1")
 
 
-def render_hero(hero: dict, height: int = 680) -> None:
+def render_hero(hero: dict, extras: dict | None = None, height: int = 700) -> None:
     import streamlit.components.v1 as components
-    components.html(build_hero_html(hero), height=height, scrolling=False)
+    components.html(build_hero_html(hero, extras=extras), height=height, scrolling=False)
 
 
 HTML = r"""<!DOCTYPE html>
@@ -67,6 +96,17 @@ HTML = r"""<!DOCTYPE html>
   #count { font:500 calc(64px*var(--s))/1 'IBM Plex Mono', monospace; font-variant-numeric:tabular-nums; color:var(--amber); }
   #countlab { font:400 calc(11px*var(--s))/1.4 'IBM Plex Mono', monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--grey); margin-top:4px; }
   #onein { font:500 calc(22px*var(--s))/1.2 'IBM Plex Mono', monospace; color:var(--red); opacity:0; margin-top:6px; height:calc(26px*var(--s)); }
+  #countsub { font:400 calc(11px*var(--s))/1.4 'IBM Plex Mono', monospace; color:var(--ink); margin-top:3px; }
+  #bound { font:400 calc(10.5px*var(--s))/1.45 'IBM Plex Mono', monospace; color:var(--grey); opacity:0; white-space:normal;
+           max-width:calc(330px*var(--s)); margin:4px 0 0 auto; }
+  /* video mode: burned-in captions, no panel UI */
+  body.video #right, body.video #bottom, body.video .lab, body.video #sub { display:none; }
+  body.video #top { padding:28px 36px 22px; min-height:150px; align-items:center; }
+  body.video #line { font:500 56px/1.15 'IBM Plex Sans', sans-serif; margin:0; }
+  #vsmall, #vfoot { display:none; }
+  body.video #vsmall { display:block; font:400 32px/1.3 'IBM Plex Sans', sans-serif; color:var(--grey); margin-top:10px; opacity:0; }
+  body.video #vfoot { display:block; font:400 28px/1 'IBM Plex Sans', sans-serif; color:var(--grey); padding:22px 36px;
+                      border-top:1px solid var(--line); background:var(--panel); white-space:nowrap; }
   #field { position:relative; flex:1; min-height:0; }
   canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
   #bottom { display:flex; align-items:center; gap:22px; padding:calc(10px*var(--s)) calc(18px*var(--s)); border-top:1px solid var(--line); background:var(--panel); }
@@ -85,14 +125,17 @@ HTML = r"""<!DOCTYPE html>
 <div id="wrap">
   <div id="top">
     <div>
-      <div class="lab">The graveyard · R4 · $500 per trade · one square = one trade</div>
+      <div class="lab">The graveyard · one square = one trade</div>
       <div id="line"></div>
       <div id="sub"></div>
+      <div id="vsmall"></div>
     </div>
     <div id="right">
-      <div id="count">–</div>
+      <div id="cwrap"><div id="count">–</div>
       <div id="countlab">of trades made money</div>
+      <div id="countsub"></div></div>
       <div id="onein">__ONEIN__</div>
+      <div id="bound">__BOUND__</div>
     </div>
   </div>
   <div id="field"><canvas id="c" aria-label="Grid of 9,494 trades; amber squares made money"></canvas><div id="tip"></div></div>
@@ -102,12 +145,14 @@ HTML = r"""<!DOCTYPE html>
       <span id="legfake" style="opacity:.25"><i style="background:#F0443A"></i>won before costs, lost after</span></div>
     <div id="steps"></div>
   </div>
+  <div id="vfoot"></div>
 </div>
 <script id="data" type="application/json">__DATA__</script>
 <script>
 (() => {
   const D = JSON.parse(document.getElementById('data').textContent);
-  const LINES = __LINES__;
+  const LINES = __LINES__, SUBS = __SUBS__, VID = __VID__, VIDEO = __VIDEO__;
+  if (VIDEO) document.body.classList.add('video');
   const N = D.f.length, C = D.counts;
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const AMBER = [255,160,40], RED = [240,68,58], GREY = [78,82,90], LOST = [24,25,28], BGC = [11,11,12];
@@ -200,28 +245,21 @@ HTML = r"""<!DOCTYPE html>
   // copy, counter, legend
   const $ = id => document.getElementById(id);
   const elCount = $('count'), elLine = $('line'), elSub = $('sub'), elOne = $('onein'), btn = $('next'), elSteps = $('steps'),
-        legFake = $('legfake'), lostSw = $('lostsw');
+        legFake = $('legfake'), lostSw = $('lostsw'), elWrap = $('cwrap'), elCsub = $('countsub'), elBound = $('bound'),
+        elVsmall = $('vsmall');
+  $('vfoot').textContent = VID[4]; elVsmall.textContent = VID[3];
   const pct = x => (100 * x).toFixed(1) + '%';
   const EXACT = [C.alive_gross_win / C.alive, C.gross_win / C.n, C.net_win / C.n];
-  let state = 0, animEnd = 0, oneAt = Infinity, settled = true;
+  let state = 0, animEnd = 0, oneAt = Infinity, settled = true, goAt = 0, settleAt = -1;
   function copy(s) {
-    elLine.textContent = LINES[s][0]; elSub.textContent = LINES[s][1];
-    btn.textContent = ['Reveal the dead →', 'Add real costs →', 'Replay'][s];
+    elLine.textContent = VIDEO ? VID[s] : LINES[s][0]; elSub.textContent = LINES[s][1];
+    btn.textContent = ['Reveal the dead →', 'Add modelled costs →', 'Replay'][s];
     elSteps.innerHTML = [0,1,2].map(k => k === s ? `<b>${k+1}</b>` : `${k+1}`).join(' · ');
     legFake.style.opacity = .25;   // lit only while the red flash plays
     const sw = s === 0 ? GREY : LOST;
     lostSw.style.background = `rgb(${sw})`; lostSw.style.border = s === 0 ? '0' : '1px solid #3A3D44';
   }
-  function share(t) {               // share lit among visible squares, read off the squares themselves
-    let vis = 0, win = 0;
-    for (let i = 0; i < N; i++) {
-      const k = prog(i, t), o = i*4, late = k >= 0.5, a = late ? c2[o+3] : c0[o+3];
-      if (a < 0.5) continue; vis++;
-      const lit = state === 2 ? (late ? net[i] : gross[i]) : gross[i];
-      if (lit) win++;
-    }
-    return vis ? win / vis : 0;
-  }
+  function showValue(s) { elCount.textContent = pct(EXACT[s]); elCsub.textContent = SUBS[s]; }
 
   function go(s, animate) {
     const t = clock(), anim = animate && !reduce;
@@ -239,7 +277,8 @@ HTML = r"""<!DOCTYPE html>
         else if (!gross[i] && net[i]) { dl[i] = t + 0.6 + jit[i] * 0.9; du[i] = 0.6; }                           // 50 new winners
       } else { dl[i] = t; du[i] = alive[i] ? 1.1 : 0.6; }                           // replay: back into the block
     }
-    state = s; copy(s); elOne.style.opacity = 0; oneAt = Infinity;
+    state = s; copy(s); elOne.style.opacity = 0; elBound.style.opacity = 0; elVsmall.style.opacity = 0; oneAt = Infinity;
+    goAt = t; settleAt = -1;
     if (anim && s === 2) legFake.style.opacity = 1;
     animEnd = anim ? t + [1.1, 2.55, 2.15][s] : t;
     elCount.style.color = 'var(--amber)'; settled = false; kick();
@@ -247,7 +286,7 @@ HTML = r"""<!DOCTYPE html>
 
   // autoplay schedule (also used by Replay); ~2 s pause on every state
   let plan = [];
-  const PLAN = [[2.0, () => go(1, true)], [6.55, () => go(2, true)], [10.6, () => { document.body.dataset.done = '1'; }]];
+  const PLAN = [[2.6, () => go(1, true)], [6.95, () => go(2, true)], [12.0, () => { document.body.dataset.done = '1'; }]];
   function play() {
     if (reduce) { go(0, false); return; }
     const t = clock(), lead = state === 0 && settled ? 0 : 1.1;
@@ -258,15 +297,17 @@ HTML = r"""<!DOCTYPE html>
     const t = clock();
     while (plan.length && plan[0][0] <= t) plan.shift()[1]();
     draw(t);
+    // the counter only ever shows the three real values: it dims while the squares move, then the new value fades in
     if (!settled) {
-      if (t < animEnd) elCount.textContent = pct(share(t));
+      if (t < animEnd) elWrap.style.opacity = Math.max(0.25, 1 - (t - goAt) / 0.3);
       else {
-        settled = true; elCount.textContent = pct(EXACT[state]); legFake.style.opacity = .25;
+        settled = true; settleAt = t; showValue(state); legFake.style.opacity = .25;
         if (state === 2) { elCount.style.color = 'var(--red)'; oneAt = t + 0.35; }
       }
     }
-    if (t >= oneAt) elOne.style.opacity = Math.min(1, (t - oneAt) / 0.6);
-    return !settled || plan.length || (oneAt !== Infinity && t < oneAt + 0.7);
+    if (settleAt >= 0) elWrap.style.opacity = Math.min(1, 0.25 + 0.75 * (t - settleAt) / 0.35);
+    if (t >= oneAt) { const a = Math.min(1, (t - oneAt) / 0.6); elOne.style.opacity = a; elBound.style.opacity = a; elVsmall.style.opacity = a; }
+    return !settled || plan.length || (oneAt !== Infinity && t < oneAt + 0.7) || (settleAt >= 0 && t < settleAt + 0.4);
   }
   let rafOn = false;
   function kick() { if (virt || rafOn) return; rafOn = true; requestAnimationFrame(loop); }
@@ -292,7 +333,7 @@ HTML = r"""<!DOCTYPE html>
     const r = field.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top, i = hit(x, y);
     if (i < 0) { tip.style.display = 'none'; return; }
     const d = D.days[i];
-    const life = alive[i] ? 'alive today' : (d < 0 ? 'dead · last trade before launch time' : `dead · lasted ${d} d`);
+    const life = alive[i] ? 'alive today' : (d < 0 ? 'dead · last trade on launch day' : `dead · lasted ${d} d`);
     tip.innerHTML = `${D.id[i]} <span class="g">· ${D.dex[D.d[i]]}</span><br>${life}<br>` +
       `<span class="g">before costs:</span> ${gross[i] ? 'made money' : 'lost'}` +
       (state === 2 ? `<br><span class="g">net, 1 h late:</span> ${sign(D.net[i])}` : '');
@@ -303,7 +344,7 @@ HTML = r"""<!DOCTYPE html>
 
   // start in state 1 (index 0) at rest
   for (let i = 0; i < N; i++) { const l = look(i, 0), o = i*4; c0.set(l.slice(0, 4), o); c2.set(l.slice(0, 4), o); b0[i] = b2[i] = l[4]; }
-  copy(0); elCount.textContent = pct(EXACT[0]);
+  copy(0); showValue(0);
   new ResizeObserver(layout).observe(field); layout();
 
   // play once, the first time the hero is mostly in view

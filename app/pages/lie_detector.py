@@ -2,14 +2,15 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.hero import load_hero, render_hero
+from app.hero import hero_extras, load_hero, render_hero
 from app.common import (AFTER_ALL, AMBER, BORDER, GREY, INK, RED, STEP, attribution, blotter, fmt_est, kpi_tiles,
                         load_results, pct, pct_plain, posthoc_panel, provenance, relabel, require, risk_note, section)
 
 st.title("Backtest Lie Detector")
-st.markdown('<p class="lede">How much of your Solana backtest is real?</p>', unsafe_allow_html=True)
-
 data = load_results()
+_size = float((data.get("headline") or {}).get("headline_size_usd", 500.0))
+st.markdown(f'<p class="lede">How much of your Solana backtest is real? Buy ${_size:,.0f} two hours after launch, '
+            'sell 30 days later.</p>', unsafe_allow_html=True)
 if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
     wf, shap, fl = data["waterfall"], data["shapley"], data["fourth_lie"]
     hd = data.get("headline") or {}
@@ -25,7 +26,7 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
     # ---------------------------------------------------------------- hero: the graveyard
     hero = load_hero()
     if hero:
-        render_hero(hero)
+        render_hero(hero, hero_extras(fl, data.get("posthoc_d4")))
 
     # ---------------------------------------------------------------- KPI tiles (small); the hero carries the win rates
     tiles = [("Pools dead today", f"as of {asof}" if asof else "at snapshot",
@@ -33,12 +34,17 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
              ("Positions stopped trading before exit", "pool went quiet before day 30",
               pct_plain(hd.get("share_stopped_before_exit")), "")]
     if mf.get("dead"):
-        tiles.append(("Dead pools a megafilter pull returns", f"{mf['dead']['k']:,} of {mf['dead']['n']:,} dead pools",
-                      pct_plain(mf["dead"]["share"]), "red"))
+        tiles.append((f"A live-pool search (megafilter) lists {pct_plain(mf['dead']['share'])} of the dead pools — "
+                      "CoinGecko's trade history holds all of them.",
+                      f"{mf['dead']['k']:,} of {mf['dead']['n']:,} dead pools", pct_plain(mf["dead"]["share"]), ""))
     kpi_tiles(tiles, small=True)
+    d4 = data.get("posthoc_d4") or {}
+    if d4.get("never_entered_pools"):
+        st.caption(f"{d4['never_entered_pools']:,} of {d4['cohort_pools']:,} pools had no trade at all after the "
+                   "2-hour mark, so no position could be opened.")
 
     # ---------------------------------------------------------------- below the fold: the numbers
-    st.subheader(f"The numbers · survivorship test · Solana · R4 · ${size:,.0f} · 30d hold")
+    st.subheader(f"The numbers · survivorship test · Solana · ${size:,.0f} · 30d hold")
 
     # ---------------------------------------------------------------- 2. step-down chart
     section("Win rate, step by step")
@@ -94,8 +100,10 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
 
     # ---------------------------------------------------------------- 3. what was tested
     bullets = [
-        f"**Rule.** Buy ${size:,.0f} of every new Solana pool 2 hours after launch; sell 30 days later.",
-        "**Cohort.** Every pool launched April–June 2025, dead ones included, from CoinGecko's on-chain API.",
+        f"**Rule.** Buy ${size:,.0f} of each sampled pool 2 hours after launch; sell 30 days later.",
+        (f"**Cohort.** A sample of {len(uni):,} pools launched April–June 2025, dead ones included, from CoinGecko's "
+         "on-chain API." if uni is not None else "**Cohort.** A sample of pools launched April–June 2025, dead ones "
+         "included, from CoinGecko's on-chain API."),
         (f"**Why backtests miss it.** A default pool search today returns {pct_plain(mf['dead']['share'])} of the "
          "dead pools." if mf else "**Why backtests miss it.** Default pool searches return mostly live pools.")]
     st.markdown("\n".join(f"- {x}" for x in bullets))
@@ -122,6 +130,20 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
             + f"- **The mean return.** The pre-registered primary metric is the mean return. It is dominated by "
             f"{fl['artefact']['trades_above_100x_gross']} trades with impossible prices and is not a return anyone "
             "could earn. It is shown in full, unchanged, in the next section.")
+        if d4:
+            r = {x["id"]: x for x in d4["rows"]}
+            ub = r["e_no_impact"]["share"]
+            st.markdown(":orange-badge[post-hoc · D4] Upper bound: with zero price impact on both entry and exit, the "
+                        f"all-pool win rate is {pct_plain(ub)} (about 1 in {round(1 / ub)}) — still "
+                        f"{d4['gap_pts_no_impact']:.0f} pts below the {pct_plain(d4['survivors_gross_on_time'])} "
+                        "backtest.")
+            st.caption(f"The bound buys and sells any size at the printed price, dust prints included. Beside it, "
+                       f"depth from data we have: {pct_plain(r['a_exit_hour_volume']['share'])} (exit hour's volume) "
+                       f"or {pct_plain(r['b_reserve_at_snapshot']['share'])} (reserve at snapshot); entry depth held "
+                       f"to the exit: {pct_plain(r['c_entry_depth_held']['share'])}; pre-registered: "
+                       f"{pct_plain(r['pre_registered']['share'])}. Same trades; only the depth at the fill changes. "
+                       "These diagnostics were computed post-hoc, not blind, before D4 was written (10 Dec, prereg §9 "
+                       "D4). D4 is the last post-hoc block.")
         provenance(data)
 
     # ---------------------------------------------------------------- 5. the mean, exactly as pre-registered

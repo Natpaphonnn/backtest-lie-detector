@@ -56,12 +56,13 @@ if require(data, "universe_public"):
                     axis=alt.Axis(values=list(range(0, top + 40, 40)))),
             y=alt.Y("count():Q", title="Pools"), tooltip=[alt.Tooltip("count():Q", title="Pools")])
         note = alt.Chart(pd.DataFrame({"x": [0.0], "y": [n_before],
-                                       "t": [f"← {n_before:,} pools: last trade recorded before launch time"]})
+                                       "t": [f"← {n_before:,} pools: last trade on launch day"]})
                          ).mark_text(align="left", dx=10, dy=6, color=INK, fontSize=12).encode(
             x="x:Q", y="y:Q", text="t:N")
         st.altair_chart(alt.layer(hist, note), width="stretch")
-        st.caption(f"The bar left of 0 holds the {n_before:,} dead pools whose last recorded trade is timestamped "
-                   "before their launch time (by up to a day); bins are 20 days wide.")
+        st.caption(f"The bar left of 0 holds the {n_before:,} dead pools whose last trade was on their launch day. "
+                   "The last-trade date is a whole UTC day (00:00), so it can fall up to a day before the launch "
+                   "time; bins are 20 days wide.")
 
     if data.get("cohort") is not None:
         st.download_button("Download the cohort (cohort.csv: addresses and status, no prices)",

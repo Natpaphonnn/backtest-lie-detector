@@ -36,7 +36,7 @@ logged with its reason in the deviations section (D3 was written after the resul
 
 **Universe (prereg §9 D2, §12.1–12.2).** CoinGecko's pool megafilter returns most live young pools but very few
 dead ones, so it cannot be used to find a graveyard. Instead, random minutes in Apr–Jun 2025 are drawn with a fixed
-seed; every SOL trade in each minute is pulled, and a pool joins the cohort only if that minute is **before its
+seed; up to 600 wSOL trades in each minute are read, and a pool joins the cohort only if that minute is **before its
 first decision time** (2–3 h after launch), so nothing after entry decides who is sampled (PumpSwap, Raydium,
 Meteora, Orca). Eligible = ≥ $1k traded before the decision time. Minutes are drawn in stages of 200 until 100
 eligible survivors have an executable $500 entry, or 1,400 minutes, or 120k API calls; no return is looked at
@@ -66,9 +66,10 @@ move a round trip by about 1.5 points, small beside the losses shown. Slippage: 
 Q = k·V24/2, where k (reserve per $ of 24 h volume) depends on pool age (0–6 h, 6–24 h, 24–48 h, 2–7 d, 7–30 d,
 30 d+), calibrated on today's pools of each age; a bucket with fewer than 50 pools is merged with the next older
 one. Trades larger than Q at entry are excluded as not executable, and only pools that trade under both the
-on-time and 1 h-late runs enter a waterfall. If over half of $500 hold trades are not executable, the headline
-size is $100. Sensitivities: k at q25/q75, k as registered in v2.2, dead pools booked at −100%, returns relative
-to SOL. (The flat-0.25% fee rerun was withdrawn: with no pool fees reported it is identical by construction, D3.)
+on-time and 1 h-late runs enter a waterfall. 10,858 cohort pools had no trade after the entry time and so never
+entered the backtest (they would only lower the rate if added). If over half of $500 hold trades are not executable, the headline
+size is $100. Sensitivities: k at q25/q75, k as registered in v2.2, dead pools booked at −100%. SOL-relative
+returns (§11.10b) are not in the published results. (The flat-0.25% fee rerun was withdrawn: with no pool fees reported it is identical by construction, D3.)
 
 **Headline after the run (D3, written after the results were seen).** The pre-registered mean is dominated by
 last-print exits: after a pool is drained, a dust trade prints an arbitrary price and the exit sells at it. The

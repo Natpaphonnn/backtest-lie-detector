@@ -13,9 +13,9 @@ st.title("Check a wallet")
 st.markdown("Paste a Solana wallet address to see which of its recent swaps were in pools that have since gone "
             "quiet. Read-only: nothing is connected, signed or stored.")
 
-# Demo: a public Solana wallet that trades new launches. Picked 10 Dec 2026 because its swaps stay under the
-# fetch limit, so the result covers the full 30-day window (not a few minutes of a bot). Results are live.
-DEMO_WALLET = "H3858uyhd33iB5BqgN5CWHNZWyzG7xjqdJGNW5voT1dG"
+# Demo: an address publicly labelled on Solscan as "Wintermute Automated Liquidity Bot" (a market-making bot), so
+# the demo never points at a private person. Checked 10 Dec 2026. Results are live.
+DEMO_WALLET = "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa"
 
 
 def _use_demo() -> None:
@@ -27,8 +27,9 @@ addr = c1.text_input("Solana wallet address", placeholder="e.g. 7xKX…", key="w
 days = c2.select_slider("Look-back window (days)", [7, 14, 30], 30)
 c3.button("Try a demo wallet", on_click=_use_demo, width="stretch")
 if addr == DEMO_WALLET:
-    st.caption("Demo wallet: a public address that trades new Solana launches; covers the full 30-day window. "
-               "Results are live.")
+    st.caption("Demo wallet: labelled on Solscan as \"Wintermute Automated Liquidity Bot\", a market-making bot. It "
+               "swaps many times a minute in large, established pools, so the result covers only its latest minutes "
+               "and its pools are usually all active. Results are live.")
 
 if not config.has_key():
     st.warning(STATIC_ONLY + " Wallet lookups need the key (wallet trades are an Analyst-plan endpoint).")
@@ -65,6 +66,10 @@ elif addr:
                         f"${in_dead['volume_usd'].sum():,.0f}", "")])
             st.caption(f"Inactive = no swap in the last {WALLET_DEAD_AFTER_DAYS} days or reserve < $1k now "
                        "(CoinGecko treats tokens with no valid swaps in 7 days as inactive).")
+            stopped = (load_results().get("headline") or {}).get("share_stopped_before_exit")
+            if stopped is not None:
+                st.markdown(f"In the 2025 cohort, {stopped:.1%} of 30-day positions were in a pool that stopped "
+                            "trading before day 30.")
             med_obs, med_mod = t["obs_slippage"].median(), t["model_slippage"].median()
             st.caption(f"Estimated slippage per swap (median): observed vs hourly mid {pct(med_obs, 2)} · "
                        f"modelled from pool volume {pct(med_mod, 2)}. Both are estimates, not exact fills.")

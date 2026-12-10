@@ -1,0 +1,56 @@
+{
+ "deviation": "D4",
+ "written": "2026-12-10",
+ "post_hoc": true,
+ "scope": "R4, $500, k q50, all pools, net, 1 h late; the 9,494 pre-registered paired executable trades",
+ "question": "How much does the pre-registered exit-depth model drive the all-pool win rate after all three corrections? (\u00a710.4 flagged the proxy as circular for dying pools before any backtest.)",
+ "rows": [
+  {
+   "id": "pre_registered",
+   "label": "Pre-registered: exit depth = k \u00d7 24 h volume before the fill (\u00a75)",
+   "wins": 341,
+   "n": 9494,
+   "share": 0.035917421529386984
+  },
+  {
+   "id": "a_exit_hour_volume",
+   "label": "Exit depth = k \u00d7 24 h volume including the exit hour's own trades",
+   "wins": 348,
+   "n": 9494,
+   "share": 0.03665472930271751
+  },
+  {
+   "id": "b_reserve_at_snapshot",
+   "label": "Where the exit hour had no depth: depth = pool reserve at the snapshot / 2",
+   "wins": 355,
+   "n": 9494,
+   "share": 0.03739203707604803
+  },
+  {
+   "id": "c_entry_depth_held",
+   "label": "Depth at exit = depth at entry (held for 30 days)",
+   "wins": 908,
+   "n": 9494,
+   "share": 0.09563935116915948
+  },
+  {
+   "id": "d_no_exit_impact",
+   "label": "No price impact when selling (fees only)",
+   "wins": 995,
+   "n": 9494,
+   "share": 0.10480303349483884
+  },
+  {
+   "id": "e_no_impact",
+   "label": "No price impact at all, buying or selling (fees only)",
+   "wins": 1101,
+   "n": 9494,
+   "share": 0.11596797977670108
+  }
+ ],
+ "survivors_gross_on_time": 0.33620689655172414,
+ "gap_pts_no_impact": 22.023891677502306,
+ "never_entered_pools": 10858,
+ "cohort_pools": 22612,
+ "never_entered_note": "Cohort pools with no trade at or after the first decision time (launch hour + 2 h): no entry is possible, so they are outside every backtest (prereg \u00a75, engine)."
+}

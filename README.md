@@ -7,8 +7,8 @@ month. Test that only on the pools still alive today and **{{RESULT_WIN_ALIVE}} 
 {{RESULT_ONE_IN_ALIVE}}). Include the dead pools and **{{RESULT_WIN_ALL_GROSS}}** do; add fees, price impact and a
 1-hour delay and it is **{{RESULT_WIN_ALL_NET}}** (1 in {{RESULT_ONE_IN_NET}}). {{RESULT_STOPPED_SHARE}} of the
 positions were in a pool that stopped trading before the exit date, and a default pool query today returns
-{{RESULT_MEGAFILTER_DEAD_SHARE}} of the dead pools, so most backtests never see them. Pre-registered and run once on
-a cohort of {{RESULT_COHORT_N}} Solana pools from Q2 2025.
+{{RESULT_MEGAFILTER_DEAD_SHARE}} of the dead pools, so a backtest built from that query never sees them.
+Pre-registered and run once on a sample of {{RESULT_COHORT_N}} Solana pools launched in Q2 2025, dead ones included.
 
 **Live app:** {{LIVE_APP_URL}} · **3-minute demo:** {{DEMO_VIDEO_URL}} · Data by [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=graveyard-backtester&utm_medium=referral)
 
@@ -54,6 +54,11 @@ least $500 traded, {{RESULT_POSTHOC_STRANDED}} of positions can never be sold, a
 money, all pools after all three corrections, is between {{RESULT_POSTHOC_WIN_LOW}} (stranded = total loss) and
 {{RESULT_POSTHOC_WIN_HIGH}} (stranded sold at the last tradable close).
 
+**Post-hoc upper bound (D4, computed after the results were seen).** With zero price impact on both entry and exit,
+the all-pool win rate after all three corrections is 11.6% (about 1 in 9), still 22 pts below the 33.6% survivor-only
+backtest. The bound buys and sells any size at the printed price, dust prints included. Estimates of exit depth from
+data we have give about 3.7%.
+
 ## What goes beyond the recipe
 
 A survivorship-free backtester is one of the organisers' example ideas. This entry adds:
@@ -78,11 +83,10 @@ checked against the docs on 9 Dec 2026 (`notes/endpoints.md`).
 
 | Purpose | Endpoint |
 |---|---|
-| Find launch pools without survivor bias: every wSOL trade in random minutes of Q2 2025 | `/onchain/networks/solana/tokens/{wSOL}/trades/range` |
+| Find launch pools without survivor bias: up to 600 wSOL trades in each of 800 random minutes of Q2 2025 | `/onchain/networks/solana/tokens/{wSOL}/trades/range` |
 | Pool metadata and current state (creation time, DEX, reserve, fee) | `/onchain/networks/solana/pools/multi/{addresses}` |
 | Price and volume history: hourly (backtests), daily (alive/dead), minute (early activity) | `/onchain/networks/solana/pools/{address}/ohlcv/{hour,day,minute}` |
 | Liquidity calibration by pool age; "would a default pull have found this pool?" | `/onchain/pools/megafilter` |
-| SOL/USD reference pool for SOL-relative returns | `/onchain/networks/solana/tokens/{wSOL}/pools` |
 | Wallet check | `/onchain/networks/solana/wallets/{address}/trades` |
 
 The finding that shaped the design: of {{RESULT_MEGAFILTER_DEAD_N}} cohort pools that no longer trade, a megafilter
@@ -98,9 +102,8 @@ is read only from the environment (`COINGECKO_API_KEY`) or Streamlit secrets. To
 
 - The cohort is Solana DEX pools (PumpSwap, Raydium, Meteora, Orca) launched April–June 2025, found through
   wrapped-SOL swaps, so it is wSOL-quoted in practice.
-- Pool age, DEX fee tier and quote-side depth drive the cost model; a pool's decision time is set from its
-  on-chain creation time.
-- Returns are also shown relative to SOL (from the deepest SOL/USDC pool), so a SOL rally is not counted as edge.
+- Pool age and modelled quote-side depth drive the cost model (the fee is a flat 0.25%: CoinGecko returned no pool
+  fee for any pool); a pool's decision time is set from its on-chain creation time.
 - The wallet check reads a Solana wallet's recent swaps and checks each pool's current activity. Read-only:
   nothing is connected or signed. Pools and wallets link to Solscan.
 

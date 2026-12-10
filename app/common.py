@@ -197,7 +197,7 @@ def risk_note() -> None:
 
 PARQUETS = ("grid", "waterfall", "shapley", "bracket", "trades_public", "universe_public", "survivor_gap_v1")
 JSONS = ("calibration_age", "run_meta", "headline", "probe_megafilter", "probe_completeness", "sol_reference",
-         "sampling_summary", "fourth_lie", "headline_posthoc", "artefact_check")
+         "sampling_summary", "fourth_lie", "headline_posthoc", "artefact_check", "posthoc_d4")
 CSVS = ("win_rate_table", "cohort", "sampling_log_summary", "executability", "d1_sensitivity", "activity_terciles")
 NAIVE_LABELS = {"alive": "alive today (D1)", "in_megafilter": "returned by megafilter today",
                 "alive_t90": "alive 90 days after launch", None: "none (fallback headline)"}

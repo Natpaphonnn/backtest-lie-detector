@@ -13,20 +13,22 @@ Backtest Lie Detector, pre-registered, built on @coingecko_api on-chain data for
 ## Thread (4 posts)
 
 **1/4**
-Most memecoin backtests only see pools that are still alive. I rebuilt a Q2 2025 Solana launch cohort including
-the dead ones: {{RESULT_COHORT_N}} pools, {{RESULT_ALIVE_N}} still trade.
+Most memecoin backtests only see pools that are still alive. I sampled {{RESULT_COHORT_N}} Solana pools launched in
+Q2 2025, dead ones included; {{RESULT_ALIVE_N}} still trade.
 Share of trades that made money: {{RESULT_WIN_ALIVE}} (alive today) → {{RESULT_WIN_ALL_GROSS}} (all pools) →
-{{RESULT_WIN_ALL_NET}} (all pools, real costs, 1 h late).
+{{RESULT_WIN_ALL_NET}} (all pools, modelled costs, 1 h late).
 @coingecko_api @superteam
 {{LIVE_APP_URL}}
 
 **2/4**
 {{RESULT_STOPPED_SHARE}} of positions sat in a pool that stopped trading before the exit date.
 The median trade, before any costs: {{RESULT_MEDIAN_ALL_GROSS}}.
+Upper bound, zero price impact on both entry and exit: 11.6%, about 1 in 9 (post-hoc, D4).
 
 **3/4**
 The fourth lie: after a pool is drained, a few dollars of trading can print a price millions of times the last real one, and
-a backtest that exits at the last print books it. {{RESULT_ARTEFACT_N}} trades here did that. The pre-registered
+a backtest that exits at the last print books it. {{RESULT_ARTEFACT_N}} trades show a gross return above 100×; the
+three we checked on chain were dust prints. The pre-registered
 mean is shown unchanged in the app, labelled for what it is.
 
 **4/4**

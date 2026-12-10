@@ -28,11 +28,11 @@ How much of your Solana backtest is real? A pre-registered, survivorship-free te
 {{X_POST_URL}}
 
 ## Description (short, about 100 words)
-Most Solana memecoin backtests only see pools that are still alive. Backtest Lie Detector rebuilds a Q2 2025
-launch cohort from CoinGecko's historical on-chain trades, dead pools included: 22,612 pools, 117 still trading.
+Most Solana memecoin backtests only see pools that are still alive. Backtest Lie Detector samples Solana pools
+launched in Q2 2025 from CoinGecko's historical on-chain trades, dead pools included: 22,612 pools, 117 still trading.
 The rule "buy 2 hours after launch, hold 30 days, $500" wins on 33.6% of trades in pools alive today, 10.2% in
-all pools, and 3.6% after fees, price impact and a 1-hour delay. 43.8% of positions sat in a pool that stopped
-trading before the exit. A default pool query today returns 1.2% of the dead pools. Everything was pre-registered
+all pools, and 3.6% after modelled fees, price impact and a 1-hour delay. 43.8% of positions sat in a pool that stopped
+trading before the exit. A live-pool search (megafilter) today lists 1.2% of the dead pools. Everything was pre-registered
 and run once, and every trade opens to its fill arithmetic.
 
 ## Description (long, for "Anything else" or a description field)
@@ -55,7 +55,8 @@ sizes and shows how much of the result survives three corrections:
   times the last real one, and a naive exit sells at it. 192 trades show a gross return above 100×; 189 are in
   dead pools. Three were checked on chain. The pre-registered mean is shown unchanged and labelled for what it is.
 - Post-hoc, marked as such: if an exit only counts on a candle where at least $500 traded, 91.5% of positions can
-  never be sold.
+  never be sold. Upper bound (D4): with zero price impact on both entry and exit, the all-pool win rate is 11.6%
+  (about 1 in 9), still 22 pts below the 33.6% survivor-only backtest.
 
 **Why the numbers can be trusted.**
 - The universe, rules, cost model, metrics and stopping rule were git-tagged before the first backtest, and every
@@ -70,7 +71,6 @@ the visibility test), wallet trades (wallet check), pool trades by time range (t
 **Solana use.**
 - A Solana DEX launch cohort (PumpSwap, Raydium, Meteora, Orca).
 - Pool-age-dependent depth model.
-- Returns relative to SOL.
 - A read-only wallet check of which recent swaps were in pools that have since gone quiet.
 - Solscan links for pools and the printing transactions.
 

@@ -133,6 +133,8 @@ def test_secondaries_written(run):
 
 def test_waterfall_uses_pools_trading_under_both_lags(run):
     tp = pd.read_parquet(run["results"] / "trades_public.parquet")
+    hl = json.loads((run["results"] / "headline.json").read_text())
+    assert set(zip(tp.rule, tp.size_usd)) == {("R4", hl["headline_size_usd"])}   # only the headline config is public
     for (rule, size), g in tp.groupby(["rule", "size_usd"]):
         assert set(g[g.lag_bars == 0].pool_address) == set(g[g.lag_bars == 1].pool_address)
         assert g["executable"].all()

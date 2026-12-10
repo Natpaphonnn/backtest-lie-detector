@@ -129,6 +129,55 @@ using it would build survivorship bias into the universe itself.
 The megafilter finding itself (82% of active vs 4% of dead young pools returned) is reported in the app as a
 property of the data source, not as a backtest result.
 
+### D3 — 10 Dec 2026 — after results were seen: last-print artefact, null fee, headline choice, one post-hoc rule
+**This entry was written after the pre-registered results were seen** (run once, at 7972fd9 under the prereg-v2.3
+gate; results commit 442d8e7). The pre-registered results are unchanged: they are not rerun, trimmed or winsorised,
+and they stay on screen in full.
+
+**Observed.**
+1. *Last-print artefact.* In R4 at $500 (q50 k), the gross mean with dead pools included is +12,386,737% per trade.
+   192 trades have a gross return above 100×, and 189 of them are in pools dead today. Mechanism, confirmed on the
+   candles of the largest trades: after a pool is drained, a dust trade prints an arbitrary price (e.g. one trade
+   of about $2.60 at about 10,000× the previous close, 15 h after the drain). The engine exits at that candle's
+   price (v1 §5). Exit liquidity is k × the previous 24 h volume (v1 §5, §11.2), which still includes the heavy
+   trading before the drain, so the sale is modelled as fillable. Both weaknesses were named as limitations before
+   the run; their size was not anticipated. The same mechanism can reach time exits and take-profit / stop-loss
+   triggers, wherever the fill or trigger candle is a dust print. This is a pre-registered modelling choice that
+   failed, not a code error: the engine did what v1 §5 says, and three hand-checked trades matched it.
+2. *Null pool fee.* CoinGecko returned `pool_fee_percentage = null` for all 22,612 cohort pools, so every swap was
+   charged the default 0.25% plus a $0.05 network fee. A check of three live pools (pumpswap, raydium, meteora) on
+   10 Dec 2026 got `null` from the single-pool endpoint too, so the null comes from the API, not our parser. The
+   flat-0.25% fee sensitivity (§11.9) is identical to the primary by construction and is withdrawn.
+
+**Headline choice under the pre-registration.** The mean survivor gap after all three corrections is −361 pp
+(95% CI −2,569 to +2,122), which covers zero. §10.7 therefore triggers the fallback headline: 43.8% of positions
+were in a pool that stopped trading before the planned exit. The lead figure becomes the pre-registered hit-rate
+comparison (§11.5, shown beside the mean). R4 at $500, q50 k, win = return > 0, cells of grid.parquet:
+- pools alive today, gross, on time: 33.6% (39 of 116; universe = survivors, costs = gross, lag 0);
+- all pools, gross, on time: 10.2% (965 of 9,494; universe = all, costs = gross, lag 0);
+- all pools, after fees, price impact and a 1 h delay: 3.6% (341 of 9,494; universe = all, costs = net, lag 1).
+The survivor figure is gross on time. Survivors after costs and 1 h late also give 33.6% (39 of 116).
+The mean waterfall stays on the page in full under "The mean, exactly as pre-registered". The bar formerly
+labelled "honest" is renamed "after all three corrections (pre-registered)".
+
+**One post-hoc rule ("tradable-print exit").** Specified from the mechanism, without computing its effect, and
+applied only to candles after the entry fill:
+- A candle is tradable if its USD volume is at least the trade size.
+- Take-profit and stop-loss triggers are read from tradable candles only.
+- Every exit fills on a tradable candle: the open of the first tradable candle at or after the exit time (plus
+  lag).
+- If no tradable candle exists at or after the planned exit inside the data window, the position is stranded.
+- Stranded positions are reported two ways, as a bracket: low = total loss (−100%); high = sold at the close of
+  the last tradable candle with the usual cost model.
+- Entries, eligibility, the executability cap, k, the cohort and the bootstrap are unchanged.
+
+The rule's code and tests are committed and tagged `posthoc-v1` before it runs. It runs once, writes separate
+`_posthoc` result files, and never regenerates the pre-registered files. On screen it sits beside the
+pre-registered numbers with a "post-hoc, 10 Dec" badge, never in their place. Wording: "After seeing the result we
+added one rule: an exit only counts on a candle where at least the trade size was traded. This is a post-hoc
+correction, not part of the pre-registration." No second version and no tuning. If its mean is still implausible,
+that is reported, and the reserve proxy is named as the remaining cause.
+
 ---
 
 ## 10. Amendment v2 — 9 Dec 2026 ("Backtest Lie Detector")

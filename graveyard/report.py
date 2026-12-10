@@ -59,6 +59,14 @@ def cost_model(cal_age: dict, q: str, **kw) -> CostModel:
     return CostModel(k=pairs[0][1], k_by_age=tuple(pairs), **kw)
 
 
+def public_trade_subset(trades: pd.DataFrame, rule: str = HEADLINE_RULE, size_usd: float = HEADLINE_SIZE) -> pd.DataFrame:
+    """D3 / R4 FIX 8: only the headline configuration is published per trade (keeps the file < 5 MB); the full
+    per-trade table stays in the private work dir."""
+    if not len(trades):
+        return trades
+    return trades[(trades["rule"] == rule) & (trades["size_usd"] == size_usd)].reset_index(drop=True)
+
+
 def _cat(frames: list) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
@@ -82,7 +90,8 @@ def _gap(trades: pd.DataFrame, rs: Resampler, col: str, alive_col: str, value: s
 def build_report(uni_full: pd.DataFrame, load: Callable[[dict], pd.DataFrame], cal_age: dict, res: Path,
                  n_boot: int = 2000, quick: bool = False, provenance: dict | None = None,
                  sol_ohlcv: pd.DataFrame | None = None, sol_pool: str | None = None,
-                 ulog: pd.DataFrame | None = None, sampling: dict | None = None) -> dict:
+                 ulog: pd.DataFrame | None = None, sampling: dict | None = None,
+                 private_dir: Path | None = None) -> dict:
     res.mkdir(parents=True, exist_ok=True)
     full = uni_full
     uni = uni_full[~uni_full["missing"]].reset_index(drop=True) if "missing" in uni_full else uni_full
@@ -216,7 +225,10 @@ def build_report(uni_full: pd.DataFrame, load: Callable[[dict], pd.DataFrame], c
     exec_df.to_csv(res / "executability.csv", index=False)
     pd.DataFrame(d1_rows).to_csv(res / "d1_sensitivity.csv", index=False)
     pd.DataFrame(tercile_rows).to_csv(res / "activity_terciles.csv", index=False)
-    _cat(public_trades).to_parquet(res / "trades_public.parquet", index=False)
+    allt = _cat(public_trades)
+    if private_dir is not None:  # private: every rule x size
+        allt.to_parquet(Path(private_dir) / "trades_full.parquet", index=False)
+    public_trade_subset(allt, HEADLINE_RULE, headline_size).to_parquet(res / "trades_public.parquet", index=False)
     if len(grid_df):
         haircut_table(grid_df).to_csv(res / "haircut.csv", index=False)
 

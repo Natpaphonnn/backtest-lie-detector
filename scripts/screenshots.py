@@ -74,6 +74,12 @@ def capture(base_url: str, out: Path, width: int = 1440, height: int = 1000, sho
             page.goto(f"{base_url.rstrip('/')}/{path}", wait_until="networkidle")
             page.get_by_text(READY_TEXT, exact=False).first.wait_for(timeout=60_000)
             page.wait_for_timeout(2_500)  # let vega-lite charts finish drawing
+            hero = next((fr for fr in page.frames if fr.locator("#next").count()), None)
+            if hero is not None:  # page 1: show the hero in its final state (virtual clock, frame by frame)
+                hero.evaluate("heroVirtual(); heroPlay(); heroStep(1.5); heroPlay();")
+                for _ in range(12 * 30):
+                    hero.evaluate("heroStep(1/30)")
+                page.wait_for_timeout(300)
             if full_page:  # Streamlit scrolls inside its main container: grow the viewport to the content height
                 h = page.evaluate("""() => Math.max(...[...document.querySelectorAll(
                     '[data-testid="stMain"], [data-testid="stAppViewContainer"], section.main, body')]

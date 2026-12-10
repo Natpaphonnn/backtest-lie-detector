@@ -1,7 +1,8 @@
 import pandas as pd
 import streamlit as st
 
-from app.common import blotter, STATIC_ONLY, attribution, kpi_tiles, load_results, pct, risk_note, solscan
+from app.common import (LIVE_PAUSED, STATIC_ONLY, attribution, blotter, kpi_tiles, live_budget, load_results, pct,
+                        risk_note, solscan)
 from graveyard import config
 from graveyard.client import APIError
 from graveyard.costs import CostModel
@@ -16,6 +17,7 @@ st.markdown("Paste a Solana wallet address to see which of its recent swaps were
 # Demo: an address publicly labelled on Solscan as "Wintermute Automated Liquidity Bot" (a market-making bot), so
 # the demo never points at a private person. Checked 10 Dec 2026. Results are live.
 DEMO_WALLET = "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa"
+MAX_WALLET_LOOKUPS = 5  # new lookups per browser session; a lookup is about 30 calls
 
 
 def _use_demo() -> None:
@@ -42,12 +44,26 @@ elif addr:
             cm = cost_model(cal, "q50") if cal else CostModel(k=1.0)
         except ValueError:
             cm = CostModel(k=1.0)
-        try:
-            with st.spinner("Fetching swaps and pool status…"):
-                res = analyze_wallet(Fetcher(), addr, cm, days=days)
-        except APIError as e:
-            st.error(f"CoinGecko API error {e.status}. Try again in a minute.")
-            st.stop()
+        done = st.session_state.setdefault("wallet_results", {})  # reruns and slider moves reuse a finished lookup
+        key = (addr.strip(), days)
+        if key not in done:
+            if len(done) >= MAX_WALLET_LOOKUPS:
+                st.info(f"Wallet lookup limit for this session reached ({MAX_WALLET_LOOKUPS} wallets). Wallets "
+                        "already checked in this session still show.")
+                st.stop()
+            if live_budget().remaining() <= 0:
+                st.info(LIVE_PAUSED)
+                st.stop()
+            f = Fetcher()
+            try:
+                with st.spinner("Fetching swaps and pool status…"):
+                    done[key] = analyze_wallet(f, addr, cm, days=days)
+            except APIError as e:
+                st.error(f"CoinGecko API error {e.status}. Try again in a minute.")
+                st.stop()
+            finally:
+                live_budget().spend(f.client.calls_made)
+        res = done[key]
         t, p = res["trades"], res["pools"]
         if t.empty:
             st.info(f"No swaps found in the last {days} days.")

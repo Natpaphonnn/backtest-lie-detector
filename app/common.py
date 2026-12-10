@@ -168,6 +168,40 @@ def blotter(df: pd.DataFrame, signed=(), right="auto", fmt: dict | None = None, 
 
 STATIC_ONLY = ("Live data is off: no CoinGecko API key is configured for this app. Showing the pre-registered "
                "static results only.")
+LIVE_PAUSED = ("Live checks are paused for today: this app's shared daily limit of CoinGecko calls is used up. "
+               "The pre-registered results and demos still work; live checks resume at 00:00 UTC.")
+DAILY_LIVE_CALL_CAP = 5_000  # app-wide, all live tools, per UTC day (FABLE R6: the key is shared and the app is public)
+
+
+class LiveBudget:
+    """App-wide counter of live CoinGecko calls per UTC day. One instance per server process (st.cache_resource),
+    so a page refresh or a new session does not reset it. Thread-safe: Streamlit runs sessions in threads."""
+
+    def __init__(self, cap: int = DAILY_LIVE_CALL_CAP, today=None):
+        import threading
+        self.cap, self._lock = cap, threading.Lock()
+        self._today = today or (lambda: pd.Timestamp.now(tz="UTC").date())
+        self._day, self.used = self._today(), 0
+
+    def _roll(self) -> None:
+        d = self._today()
+        if d != self._day:
+            self._day, self.used = d, 0
+
+    def remaining(self) -> int:
+        with self._lock:
+            self._roll()
+            return max(0, self.cap - self.used)
+
+    def spend(self, n: int) -> None:
+        with self._lock:
+            self._roll()
+            self.used += max(0, int(n))
+
+
+@st.cache_resource
+def live_budget() -> LiveBudget:
+    return LiveBudget()
 
 
 def solscan(address: str) -> str:

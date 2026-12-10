@@ -112,3 +112,40 @@ def test_results_cache_invalidates_when_files_change(tmp_path, monkeypatch):
 
     (tmp_path / HERO_FILE).write_text(json.dumps({"counts": {}}))
     assert load_hero() == {"counts": {}}
+
+
+def test_live_budget_caps_per_utc_day():
+    from app.common import LiveBudget
+
+    day = ["2026-12-14"]
+    b = LiveBudget(cap=10, today=lambda: day[0])
+    b.spend(7)
+    assert b.remaining() == 3
+    b.spend(5)
+    assert b.remaining() == 0
+    day[0] = "2026-12-15"  # new UTC day resets the counter
+    assert b.remaining() == 10
+
+
+def test_wallet_page_pauses_when_daily_budget_is_used(monkeypatch):
+    """With a key set but the app-wide daily budget used up, the wallet page makes no call and says so."""
+    import graveyard.fetch
+    from app.common import live_budget
+
+    class NoCalls:
+        def __init__(self, *a, **k):
+            raise AssertionError("no API client may be built when the budget is used up")
+
+    monkeypatch.setattr(config, "has_key", lambda: True)
+    monkeypatch.setattr(graveyard.fetch, "Fetcher", NoCalls)
+    live_budget.clear()
+    b = live_budget()
+    b.spend(b.cap)
+    try:
+        at = AppTest.from_file("../app/pages/wallet.py", default_timeout=30)
+        at.session_state["wallet_addr"] = "MfDuWeqSHEqTFVYZ7LoexgAK9dxk7cy4DFJWjWMGVWa"
+        at.run()
+        assert not at.exception
+        assert any("paused for today" in i.value for i in at.info)
+    finally:
+        live_budget.clear()

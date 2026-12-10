@@ -1,7 +1,8 @@
 import pandas as pd
 import streamlit as st
 
-from app.common import blotter, RULE_LABELS, STATIC_ONLY, attribution, load_results, pct, risk_note, solscan
+from app.common import (LIVE_PAUSED, RULE_LABELS, STATIC_ONLY, attribution, blotter, live_budget, load_results, pct,
+                        risk_note, solscan)
 from graveyard import config
 from graveyard.costs import age_bucket
 
@@ -83,6 +84,8 @@ else:
             st.caption(STATIC_ONLY)
         elif st.session_state.live_calls >= MAX_LIVE_CALLS:
             st.caption("Live lookup limit for this session reached. Pre-registered results only.")
+        elif live_budget().remaining() <= 0:
+            st.caption(LIVE_PAUSED)
         elif st.button("Load hourly candles for this trade (live)"):
             st.session_state.live_calls += 1
             try:
@@ -90,7 +93,11 @@ else:
 
                 @st.cache_data(ttl=3600, show_spinner="Fetching candles…")
                 def candles(addr: str, start: str, end: str) -> pd.DataFrame:
-                    return Fetcher().ohlcv_window(addr, pd.Timestamp(start), pd.Timestamp(end), "hour", 1)
+                    f = Fetcher()
+                    try:
+                        return f.ohlcv_window(addr, pd.Timestamp(start), pd.Timestamp(end), "hour", 1)
+                    finally:
+                        live_budget().spend(f.client.calls_made)
 
                 start = (pd.Timestamp(tr.entry_ts) - pd.Timedelta(6, unit="h")).floor("h")
                 end = pd.Timestamp(tr.exit_ts) + pd.Timedelta(6, unit="h")

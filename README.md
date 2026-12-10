@@ -112,7 +112,7 @@ is read only from the environment (`COINGECKO_API_KEY`) or Streamlit secrets. To
 Python 3.12.
 
 ```bash
-git clone <this repo> && cd CoinGecko-LongTail
+git clone https://github.com/Natpaphonnn/backtest-lie-detector.git && cd backtest-lie-detector
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 cp .env.example .env          # then put your CoinGecko Analyst key after COINGECKO_API_KEY=
@@ -172,6 +172,11 @@ author's direction, and Claude was used for design and methods review rounds. Th
 the decisions recorded in the pre-registration, checked the results and is responsible for the submission.
 
 The author also submitted a separate, unrelated entry in the Analytics track.
+
+## Licence
+
+The code is MIT-licensed (`LICENSE`). The data is CoinGecko's: market and on-chain data come from the CoinGecko API
+and are not covered or relicensed by this licence; `data/results/` holds only derived aggregates.
 
 ---
 Data by [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=graveyard-backtester&utm_medium=referral).

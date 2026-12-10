@@ -24,8 +24,9 @@ Checked against the Streamlit docs on 10 Dec 2026:
   app public: **Share → Make this app public**, or **App settings → Sharing → "This app is public and searchable"**.
 
 The app reads only the committed aggregates in `data/results/`. Every page works without a key; this was checked
-on 10 Dec. The key is used only for live candles in the trade explorer (at most 10 calls per browser session) and
-for the wallet check.
+on 10 Dec. The key is used only for live candles in the trade explorer (at most 10 lookups per browser session) and
+for the wallet check (at most 5 wallets per browser session). All live tools share one app-wide limit of 5,000
+CoinGecko calls per UTC day; after that they say so and the static results keep working.
 
 ## A. Today: private app from the private repo `Natpaphonnn/graveyard-backtester`
 1. Open https://share.streamlit.io and sign in with GitHub as **Natpaphonnn**.
@@ -87,7 +88,8 @@ Order matters, because only one private app may exist at a time.
    the private app exists. The docs do not say whether a deleted app's subdomain is freed. So leave it blank today
    and choose the final subdomain in B.3 (for example `backtest-lie-detector`).
 2. **Key rotation.** Change the key in **App settings → Secrets**. Never paste the key anywhere else.
-3. **Sleeping apps.** The pages I read do not say how sleeping works. Open the app before judging starts (22 Dec).
+3. **Sleeping apps.** The pages I read do not say how sleeping works. Judging runs 16–22 Dec (winners on 22 Dec).
+   Open the public app once a day, signed out, from 14 to 22 Dec.
 4. **One private app per account, and the Analytics project needs one.** Community Cloud allows "one private app
    at a time". The private Trading app from section A must be **deleted or made public before the Analytics
    project's private app is created**. Otherwise Streamlit will refuse the second private deploy. If Analytics

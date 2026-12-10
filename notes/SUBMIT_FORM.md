@@ -24,7 +24,7 @@ How much of your Solana backtest is real? A pre-registered, survivorship-free te
 ## Demo video (≤ 3 min, viewable by anyone with the link)
 {{DEMO_VIDEO_URL}}
 
-## Tweet / X post link
+## Tweet / X post link (required)
 {{X_POST_URL}}
 
 ## Description (short, about 100 words)
@@ -84,4 +84,5 @@ the visibility test), wallet trades (wallet check), pool trades by time range (t
 - [ ] README: setup, `.env.example`, "How the CoinGecko API is used", "How Solana is used", 4 screenshots
 - [ ] "Data by CoinGecko API" attribution on every page and in the README
 - [ ] No keys in the repo or its history (`scripts/prepush_check.sh`; history scan 10 Dec: 0 hits)
-- [ ] X post tagging @coingecko_api and @superteam (notes/X_POST.md; suggested, not required)
+- [ ] X post tagging @coingecko_api and @superteam (notes/X_POST.md; required by the listing checklist; post it
+  with the 1080×1080 video and paste its link above)

@@ -70,28 +70,29 @@ if require(data, "grid"):
     wr = data.get("win_rate_table")
     if wr is not None and len(wr):
         st.subheader("Survivors vs all: share of winning trades and median trade")
-        st.caption("Alive = pools alive today; all = every pool, dead ones included; after 3 corrections = fees, "
-                   "slippage and 1 h late (pre-registered). Means are not used here: the pre-registered mean is "
-                   "dominated by last-print exits.")
+        st.caption("Alive = pools alive today; all = every pool, dead ones included. Means are not used here: the "
+                   "pre-registered mean is dominated by last-print exits.")
         w = wr[wr.size_usd == size].copy()
 
         def _f(v, metric):
             return "not estimable" if pd.isna(v) else (pct_plain(v) if metric == "hit" else pct(v))
+        flagged = [isinstance(f, str) and bool(f) for f in w.gap_after_corrections_flag]
         out = pd.DataFrame({
             "rule": w.rule.map(RULE_LABELS).fillna(w.rule),
-            "metric": w.metric.map({"hit": "share winning", "median": "median trade"}),
+            "metric": w.metric.map({"hit": "win share", "median": "median"}),
             "alive · gross": [_f(v, m) for v, m in zip(w.survivors_gross_on_time, w.metric)],
             "all · gross": [_f(v, m) for v, m in zip(w.all_gross_on_time, w.metric)],
-            "all · after 3 corrections": [_f(v, m) for v, m in zip(w.all_after_corrections, w.metric)],
-            "gap after corrections [95% CI]": [
+            "all · net 1h": [_f(v, m) for v, m in zip(w.all_after_corrections, w.metric)],
+            "gap, net (pp) [95% CI]": [
                 ("not estimable" if pd.isna(r.gap_after_corrections) else
-                 f"{100 * r.gap_after_corrections:+.1f} pp [{100 * r.gap_after_corrections_ci_low:+.1f}, "
-                 f"{100 * r.gap_after_corrections_ci_high:+.1f}]")
-                + (f" ({r.gap_after_corrections_flag})" if isinstance(r.gap_after_corrections_flag, str)
-                   and r.gap_after_corrections_flag else "") for r in w.itertuples()],
-            "n alive / all": [f"{a} / {b}" for a, b in zip(w.n_survivors, w.n_all)]})
-        blotter(out, signed=["alive · gross", "all · gross", "all · after 3 corrections"],
-                hide_index=True)
+                 f"{100 * r.gap_after_corrections:+.1f} [{100 * r.gap_after_corrections_ci_low:+.1f}, "
+                 f"{100 * r.gap_after_corrections_ci_high:+.1f}]") + (" *" if fl else "")
+                for r, fl in zip(w.itertuples(), flagged)],
+            "n alive": w.n_survivors.map("{:,}".format), "n all": w.n_all.map("{:,}".format)})
+        blotter(out, signed=["alive · gross", "all · gross", "all · net 1h"], hide_index=True)
+        if any(flagged):
+            st.caption("\\* indicative (n < 100). Net 1h = after all three corrections (pre-registered): fees, "
+                       "slippage, 1 h late.")
         st.download_button("Download win_rate_table.csv", wr.to_csv(index=False), "win_rate_table.csv", "text/csv")
 
     d1 = data.get("d1_sensitivity")

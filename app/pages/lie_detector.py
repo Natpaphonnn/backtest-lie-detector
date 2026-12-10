@@ -135,7 +135,7 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
                 "print size": f"${r['print_usd']:,.2f}",
                 "× last real close": f"{r['times_previous_close']:,}", "transaction": r["solscan_tx"]}
                 for r in ac["pools"]]), right=["print size", "× last real close"], hide_index=True,
-                column_config={"transaction": st.column_config.LinkColumn("transaction", display_text="Solscan")})
+                column_config={"transaction": st.column_config.LinkColumn("TRANSACTION", display_text="Solscan")})
         if ex:
             try:
                 st.page_link("app/pages/trades.py",

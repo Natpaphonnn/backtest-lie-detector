@@ -26,14 +26,27 @@ else:
     lag = c3.radio("Execution", [1, 0], format_func={0: "on time", 1: "1 h late"}.get, horizontal=True)
     t = tp[(tp.rule == rule) & (tp.size_usd == size) & (tp.lag_bars == lag)].sort_values("ret_net")
     show = t[["pool_address", "stratum", "alive", "entry_ts", "exit_ts", "exit_reason", "ret_gross", "ret_net"]]
+    st.caption("Pool shows the first and last 4 characters; open it on Solscan, or select the row to copy the "
+               "full address below. Why: 24h volume at exit ≈ $0 means the pre-registered depth model fills the sale "
+               "at ≈ $0, so net is −100% even when the last printed price was up.")
     st.subheader(f"Blotter · {rule} · ${size:,.0f} · {'1h late' if lag else 'on time'} · {len(show):,} trades")
-    ts = lambda x: pd.Timestamp(x).strftime("%Y-%m-%d %H:%M")  # noqa: E731
-    view = show.rename(columns={"pool_address": "pool", "stratum": "dex", "entry_ts": "entry (UTC)",
-                                "exit_ts": "exit (UTC)", "exit_reason": "exit reason", "ret_gross": "gross",
-                                "ret_net": "net"})
+    ts = lambda x: pd.Timestamp(x).strftime("%m-%d %H:%M")  # noqa: E731  (all trades are in 2025)
+
+    def why(r) -> str:
+        """Plain reading of fields already in the row; nothing is recomputed."""
+        if r.ret_net <= -0.999 and pd.notna(r.q_exit_usd) and r.q_exit_usd < 1:
+            return "no depth at exit → ~$0 fill"
+        if r.stopped_trading_before_exit:
+            return "pool stopped before exit"
+        return ""
+
+    view = pd.DataFrame({"pool": [f"{a[:4]}…{a[-4:]}" for a in show.pool_address], "dex": show.stratum,
+                         "alive": show.alive, "entry 2025 UTC": show.entry_ts, "exit 2025 UTC": show.exit_ts,
+                         "exit reason": show.exit_reason, "gross": show.ret_gross, "net": show.ret_net,
+                         "why": [why(r) for r in t.itertuples()], "solscan": show.pool_address.map(solscan)})
     ev = blotter(view, signed=["gross", "net"],
-                 fmt={"gross": "{:+,.1%}", "net": "{:+,.1%}", "entry (UTC)": ts, "exit (UTC)": ts},
-                 column_config={"pool": st.column_config.Column(width="medium")},
+                 fmt={"gross": "{:+,.1%}", "net": "{:+,.1%}", "entry 2025 UTC": ts, "exit 2025 UTC": ts},
+                 column_config={"solscan": st.column_config.LinkColumn("SOLSCAN", display_text="open")},
                  hide_index=True, on_select="rerun", selection_mode="single-row", height=380)
     sel = ev.selection.rows if ev and hasattr(ev, "selection") else []
     pinned = show[show.pool_address == ex.get("pool_address")] if ex else show.iloc[:0]
@@ -45,6 +58,7 @@ else:
             st.caption(f"Pinned: the exhibit trade (R4, ${ex['size_usd']:,.0f}, 1 h late). The pool was sold down on "
                        "21 Jun 2025; 15 hours later $2.60 of trading printed a price about ten million times the last "
                        "real close, and the backtest sold at that print.")
+        st.code(tr.pool_address, language=None)
         st.markdown(f"[Pool on Solscan]({solscan(tr.pool_address)}) · {tr.stratum} · "
                     f"{'alive today' if tr.alive else 'dead today'}")
         fee = tr.fee_pct if pd.notna(tr.fee_pct) else 0.25

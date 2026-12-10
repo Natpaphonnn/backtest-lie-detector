@@ -135,16 +135,25 @@ def _numeric_columns(df: pd.DataFrame) -> list:
 
 
 def blotter(df: pd.DataFrame, signed=(), right="auto", fmt: dict | None = None, **kw):
-    """Terminal-blotter table: mono, faint zebra, green/red on signed P&L columns, numbers right-aligned.
-    Presentation only: values are the same strings/numbers the page already computed. Sorting stays on."""
-    sty = df.style.format(fmt or {}, precision=2, na_rep="—")
+    """Terminal-blotter table: UPPERCASE headers, mono, faint zebra, green/red on signed P&L columns, numbers
+    right-aligned. Presentation only: values are the same strings/numbers the page
+    already computed. Sorting stays on."""
+    up = {c: (str(c).upper() if isinstance(c, str) else c) for c in df.columns}
+    if isinstance(df.columns, pd.MultiIndex):
+        df = df.rename(columns=lambda c: str(c).upper())
+    else:
+        df = df.rename(columns=up)
+    if df.index.names and any(isinstance(n, str) for n in df.index.names):
+        df = df.rename_axis(index=[n.upper() if isinstance(n, str) else n for n in df.index.names])
+    key = lambda c: up.get(c, c)  # noqa: E731
+    sty = df.style.format({key(k): v for k, v in (fmt or {}).items()}, precision=2, na_rep="—")
     sty = sty.apply(lambda d: pd.DataFrame([["background-color: #101113" if i % 2 else ""] * d.shape[1]
                                              for i in range(d.shape[0])], index=d.index, columns=d.columns), axis=None)
-    sig = [c for c in signed if c in df.columns]
+    sig = [key(c) for c in signed if key(c) in df.columns]
     if sig:
         sty = sty.map(_signed_colour, subset=sig)
-    cfg = dict(kw.pop("column_config", None) or {})
-    for c in (_numeric_columns(df) if right == "auto" else right):
+    cfg = {key(k): v for k, v in dict(kw.pop("column_config", None) or {}).items()}
+    for c in (_numeric_columns(df) if right == "auto" else [key(c) for c in right]):
         if isinstance(c, (str, int)) and c in df.columns and c not in cfg:
             cfg[c] = st.column_config.Column(alignment="right")
     kw.setdefault("width", "stretch")

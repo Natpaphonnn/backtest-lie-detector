@@ -5,11 +5,12 @@ from pathlib import Path
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from app.common import init_secrets, style  # noqa: E402
+from app.common import init_secrets, load_results, status_bar, style  # noqa: E402
 
 st.set_page_config(page_title="Backtest Lie Detector", layout="wide")
 init_secrets()
 style()
+status_bar(load_results())
 
 pages = [
     st.Page("app/pages/lie_detector.py", title="Lie detector", default=True),

@@ -2,11 +2,10 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import (ACCENT, AFTER_ALL, GREY, INK, attribution, fmt_est, load_results, pct, pct_plain,
-                        posthoc_panel, provenance, relabel, require, risk_note)
+from app.common import (AFTER_ALL, AMBER, BORDER, GREY, INK, RED, STEP, attribution, blotter, fmt_est, kpi_tiles,
+                        load_results, pct, pct_plain, posthoc_panel, provenance, relabel, require, risk_note, section)
 
 st.title("Backtest Lie Detector")
-st.markdown("How much of your Solana backtest is real?")
 
 data = load_results()
 if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
@@ -19,60 +18,83 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
     size = float(hd.get("headline_size_usd", 500.0))
     uni = data.get("universe_public")
     mf = hd.get("megafilter_finding") or {}
+    asof = str((data.get("run_meta") or {}).get("snapshot_at", ""))[:10]
 
-    # ---------------------------------------------------------------- 1. hero
-    st.markdown(f'<div class="hero">{pct_plain(surv)} <span class="arrow">→</span> {pct_plain(alln)}</div>',
-                unsafe_allow_html=True)
-    st.markdown(f'<p class="lede">Test the strategy only on pools that are still alive and 1 trade in '
-                f'{round(1 / surv)} makes money. Include the pools that died and pay real trading costs, and it is '
-                f'1 trade in {round(1 / alln)}.</p>', unsafe_allow_html=True)
+    st.markdown(f'<p class="lede">How much of your Solana backtest is real? Here, 1 trade in {round(1 / surv)} '
+                f'looked like a winner and 1 trade in {round(1 / alln)} actually was.</p>', unsafe_allow_html=True)
+
+    # ---------------------------------------------------------------- 1. KPI tiles
+    section(f"Survivorship test · Solana · R4 · ${size:,.0f} · 30d hold")
+    kpi_tiles([
+        ("Backtest win rate", "alive pools, before costs", pct_plain(surv), "amber"),
+        ("Real win rate", "all pools, net, 1h delay", pct_plain(alln), "red"),
+        ("Pools dead today", f"as of {asof}" if asof else "at snapshot",
+         pct_plain(1 - uni["alive"].mean()) if uni is not None else "—", ""),
+        ("Positions stopped trading before exit", "pool went quiet before day 30",
+         pct_plain(hd.get("share_stopped_before_exit")), "")])
 
     # ---------------------------------------------------------------- 2. step-down chart
-    steps = pd.DataFrame({
-        "step": ["Backtest on pools|alive today", "Add the pools|that died",
-                 "Add fees, price impact|and a 1-hour delay"],
-        "order": [0, 1, 2], "rate": [surv, allg, alln], "prev": [None, surv, allg],
-        "value": [pct_plain(surv), pct_plain(allg), pct_plain(alln)],
-        "removed": [None, f"−{100 * (surv - allg):.1f} points|survivor bias",
-                    f"−{100 * (allg - alln):.1f} points|costs and delay"],
-        "tip_removed": ["", f"{100 * (surv - allg):.1f} points removed by survivor bias",
-                        f"{100 * (allg - alln):.1f} points removed by fees, price impact and a 1-hour delay"]})
-    top = max(surv * 1.12, 0.05)
-    x = alt.X("step:N", sort=list(steps.step), title=None,
-              axis=alt.Axis(labelExpr="split(datum.label, '|')", labelAngle=0, labelFontSize=14, labelColor=INK,
-                            labelLimit=320, labelPadding=10, ticks=False, domainColor="#d9d7d2"))
-    y = alt.Y("rate:Q", axis=None, scale=alt.Scale(domain=[0, top]))
-    tip = [alt.Tooltip("value:N", title="Trades that made money"), alt.Tooltip("tip_removed:N", title="Removed")]
-    base = alt.Chart(steps).encode(x=x)
-    removed = base.transform_filter("datum.prev != null").mark_bar(
-        color=ACCENT, opacity=0.18, stroke=ACCENT, strokeWidth=1, strokeDash=[4, 3]).encode(
-        y=y, y2="prev:Q", tooltip=tip)
-    kept = base.mark_bar(color=GREY, cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(y=y, tooltip=tip)
-    kept_lbl = base.mark_text(baseline="top", dy=10, color="#ffffff", fontSize=20, fontWeight=600).encode(
-        y=y, text="value:N")
-    rem_lbl = base.transform_filter("datum.prev != null").mark_text(
-        baseline="top", dy=10, color=ACCENT, fontSize=14, fontWeight=500, lineHeight=18, lineBreak="|").encode(
-        y=alt.Y("prev:Q", axis=None, scale=alt.Scale(domain=[0, top])), text="removed:N")
-    chart = (removed + kept + kept_lbl + rem_lbl).properties(height=400).configure_view(stroke=None) \
-        .configure_scale(bandPaddingInner=0.38)
-    st.altair_chart(chart, width="stretch")
-    st.caption(f"Share of ${size:,.0f} trades that made money. Grey: what is left. Red: what each step removed.")
+    section("Win rate, step by step")
+    W = 0.13  # half bar width, in step units
+    bars = pd.DataFrame({"i": [0, 1, 2], "rate": [surv, allg, alln], "colour": [AMBER, STEP, STEP],
+                         "value": [pct_plain(surv), pct_plain(allg), pct_plain(alln)],
+                         "step": ["Alive pools only, before costs", "Add the pools that died",
+                                  "Add fees, price impact and a 1-hour delay"]})
+    bars["x0"], bars["x1"] = bars.i - W, bars.i + W
+    cut = pd.DataFrame({"i": [1, 2], "top": [surv, allg], "bot": [allg, alln],
+                        "pts": [f"−{100 * (surv - allg):.1f} pts", f"−{100 * (allg - alln):.1f} pts"],
+                        "what": ["SURVIVORSHIP", "FEES + IMPACT + 1H DELAY"]})
+    cut["bx"], cut["tx"], cut["from_x"] = cut.i - W - 0.07, cut.i - W - 0.11, cut.i - 1 + W
+    cut["mid"] = (cut.top + cut.bot) / 2
+    ys = alt.Scale(domain=[0, max(surv * 1.15, 0.05)])
+    xs = alt.Scale(domain=[-0.55, 2.45])
+    xaxis = alt.Axis(values=[0, 1, 2], title=None, grid=False, ticks=False, domainColor=BORDER, labelPadding=10,
+                     labelColor=INK, labelFontSize=11, labelLimit=400,
+                     labelExpr="datum.value == 0 ? ['ALIVE POOLS ONLY', 'BEFORE COSTS'] : datum.value == 1 ? "
+                               "['+ DEAD POOLS', ''] : ['+ FEES, IMPACT', '+ 1H DELAY']")
+    yaxis = alt.Axis(format=".0%", title=None, tickCount=4, gridColor="#1A1B1E", domain=False, ticks=False,
+                     labelColor=GREY, labelFontSize=10)
+    tip = [alt.Tooltip("step:N", title="Step"), alt.Tooltip("value:N", title="Win rate")]
+    b = alt.Chart(bars)
+    layers = [
+        b.mark_bar().encode(x=alt.X("x0:Q", scale=xs, axis=xaxis), x2="x1:Q",
+                            y=alt.Y("rate:Q", scale=ys, axis=yaxis), y2=alt.datum(0), color=alt.Color("colour:N", scale=None),
+                            tooltip=tip),
+        b.mark_text(dy=-9, fontSize=15, fontWeight=500, color=INK).encode(x=alt.X("i:Q", scale=xs),
+                                                                          y=alt.Y("rate:Q", scale=ys),
+                                                                          text="value:N"),
+    ]
+    c = alt.Chart(cut)
+    layers += [
+        c.mark_rule(color=GREY, strokeDash=[2, 3], opacity=0.6).encode(x=alt.X("from_x:Q", scale=xs), x2="bx:Q",
+                                                                      y=alt.Y("top:Q", scale=ys)),
+        c.mark_rule(color=RED, strokeWidth=1.5).encode(x=alt.X("bx:Q", scale=xs), y=alt.Y("top:Q", scale=ys),
+                                                       y2="bot:Q"),
+        c.mark_tick(color=RED, thickness=1.5, size=10, orient="horizontal").encode(
+            x=alt.X("bx:Q", scale=xs), y=alt.Y("top:Q", scale=ys)),
+        c.mark_tick(color=RED, thickness=1.5, size=10, orient="horizontal").encode(
+            x=alt.X("bx:Q", scale=xs), y=alt.Y("bot:Q", scale=ys)),
+        c.mark_text(align="right", dy=-7, fontSize=14, fontWeight=500, color=RED).encode(
+            x=alt.X("tx:Q", scale=xs), y=alt.Y("mid:Q", scale=ys), text="pts:N"),
+        c.mark_text(align="right", dy=9, fontSize=10, color=RED).encode(
+            x=alt.X("tx:Q", scale=xs), y=alt.Y("mid:Q", scale=ys), text="what:N"),
+    ]
+    st.altair_chart(alt.layer(*layers).properties(height=330).configure_view(stroke=None)
+                    .configure_axis(labelFont="IBM Plex Mono", titleFont="IBM Plex Mono")
+                    .configure_text(font="IBM Plex Mono"), width="stretch")
+    st.caption(f"Share of ${size:,.0f} trades with a return above zero. Amber: the survivor-only backtest. "
+               "Red: what each correction removed.")
 
     # ---------------------------------------------------------------- 3. what was tested
-    n_pools = f"{len(uni):,}" if uni is not None else "the"
-    n_alive = f" ({int(uni['alive'].sum())} still trade today)" if uni is not None else ""
     bullets = [
-        f"**The rule:** put ${size:,.0f} into every new pool 2 hours after launch and sell 30 days later.",
-        f"**The pools:** {n_pools} Solana pools launched April–June 2025, dead ones included{n_alive}. "
-        f"{pct_plain(hd.get('share_stopped_before_exit'))} of the positions were in a pool that stopped trading "
-        "before the 30 days were up.",
-        "**The data:** CoinGecko's on-chain API, which still holds the full history of pools that have died."
-        + (f" A default pool search today finds only {pct_plain(mf['dead']['share'])} of them, so most backtests "
-           "never see them." if mf else "")]
-    st.markdown("\n".join(f"- {b}" for b in bullets))
+        f"**Rule.** Buy ${size:,.0f} of every new Solana pool 2 hours after launch; sell 30 days later.",
+        "**Cohort.** Every pool launched April–June 2025, dead ones included, from CoinGecko's on-chain API.",
+        (f"**Why backtests miss it.** A default pool search today returns {pct_plain(mf['dead']['share'])} of the "
+         "dead pools." if mf else "**Why backtests miss it.** Default pool searches return mostly live pools.")]
+    st.markdown("\n".join(f"- {x}" for x in bullets))
 
     # ---------------------------------------------------------------- 4. statistical details (collapsed)
-    with st.expander("Statistical details"):
+    with st.expander("Statistical detail"):
         gg, ga = lead["gap_gross_on_time"], lead["gap_after_corrections"]
         st.markdown(
             f"- **Metric.** Share of trades with a return above zero: the pre-registered secondary metric (§11.5). "
@@ -96,7 +118,7 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
         provenance(data)
 
     # ---------------------------------------------------------------- 5. the mean, exactly as pre-registered
-    with st.expander("The average return, exactly as pre-registered, and why it misleads"):
+    with st.expander("Mean return as pre-registered, and why it misleads"):
         a, ex = fl["artefact"], fl["exhibit_trade"]
         st.markdown(
             "**The fourth lie: last-print exits.** Survivorship, costs and delay were the three planned corrections. "
@@ -107,12 +129,12 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
         ac = data.get("artefact_check") or {}
         if ac.get("pools"):
             st.markdown(f"Checked on chain for three of these pools ({ac['checked']}): " + ac.get("summary", ""))
-            st.dataframe(pd.DataFrame([{
+            blotter(pd.DataFrame([{
                 "pool": f"{r['pool_address'][:6]}…" + (" (exhibit)" if r.get("exhibit") else ""),
                 "before the print": r["drain"], "print (UTC)": r["print_time_utc"],
                 "print size": f"${r['print_usd']:,.2f}",
                 "× last real close": f"{r['times_previous_close']:,}", "transaction": r["solscan_tx"]}
-                for r in ac["pools"]]), hide_index=True, width="stretch",
+                for r in ac["pools"]]), right=["print size", "× last real close"], hide_index=True,
                 column_config={"transaction": st.column_config.LinkColumn("transaction", display_text="Solscan")})
         if ex:
             try:
@@ -135,10 +157,12 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
                                            axis=alt.Axis(labelLimit=420, ticks=False, domain=False)))
         wchart = (wb.mark_bar(color=GREY, size=22).encode(
                       x=alt.X("level:Q", title="Mean return per trade (symmetric log axis)",
-                              scale=alt.Scale(type="symlog"), axis=alt.Axis(format="%", gridColor="#ecebe7")))
+                              scale=alt.Scale(type="symlog"), axis=alt.Axis(format="%", gridColor="#1A1B1E")))
                   + wb.mark_rule(color=INK, strokeWidth=1.5).encode(x="lo:Q", x2="hi:Q")
                   + wb.mark_text(align="left", dx=8, dy=-14, color=INK).encode(x="level:Q", text="text:N"))
-        st.altair_chart(wchart.properties(height=230).configure_view(stroke=None), width="stretch")
+        st.altair_chart(wchart.properties(height=230).configure_view(stroke=None)
+                        .configure_axis(labelFont="IBM Plex Mono", titleFont="IBM Plex Mono"),
+                        width="stretch")
         tbl = prim.assign(label=prim.label.map(relabel),
                           level=[fmt_est(r.estimate, r.ci_low, r.ci_high, r.estimable, indicative=r.indicative)
                                  for r in prim.itertuples()],
@@ -147,16 +171,19 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
                                   if r.step > 0 else "" for r in prim.itertuples()],
                           orders=[f"{pct(r.whisker_min)} … {pct(r.whisker_max)}" if pd.notna(r.whisker_min) else ""
                                   for r in prim.itertuples()])
-        st.dataframe(tbl[["label", "level", "change", "orders", "n"]].rename(
-            columns={"orders": "range over the 6 orders", "n": "trades"}), hide_index=True, width="stretch")
+        blotter(tbl[["label", "level", "change", "orders", "n"]].rename(
+            columns={"orders": "range over the 6 orders", "n": "trades"}), signed=["level", "change"],
+            right=["level", "change", "range over the 6 orders", "trades"], fmt={"trades": "{:,.0f}"},
+            hide_index=True)
         s = shap[(shap.rule == "R4") & (shap.size_usd == size) & (shap.variant == "primary")]
         st.markdown("**Shapley shares** (average effect of each correction over the 6 orders)")
-        st.dataframe(pd.DataFrame({
+        blotter(pd.DataFrame({
             "Correction": s["label"],
             "Average effect [95% CI]": [fmt_est(r.shapley_estimate, r.shapley_ci_low, r.shapley_ci_high,
                                                 r.shapley_estimable) for r in s.itertuples()],
             "Range over orders": [f"{pct(r.whisker_min)} … {pct(r.whisker_max)}" for r in s.itertuples()]}),
-            hide_index=True, width="stretch")
+            signed=["Average effect [95% CI]"], right=["Average effect [95% CI]", "Range over orders"],
+            hide_index=True)
         br = data.get("bracket")
         if br is not None:
             b = br[(br.rule == "R4") & (br.size_usd == size)].set_index("bound")

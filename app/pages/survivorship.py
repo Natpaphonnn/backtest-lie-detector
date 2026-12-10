@@ -2,7 +2,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import (AFTER_ALL, GREY, INK, RULE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
+from app.common import (blotter, AFTER_ALL, AMBER, GREY, RULE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
                         require, risk_note, view_label)
 
 st.title("Survivors vs everyone")
@@ -41,15 +41,15 @@ if require(data, "grid"):
                 y=alt.Y("rule:N", title=None, axis=alt.Axis(labelLimit=260, ticks=False, domain=False)),
                 tooltip=["rule", "universe", alt.Tooltip("estimate:Q", format=fmt), "n"], color=alt.Color("universe:N", title=None,
                                                              scale=alt.Scale(domain=["survivors", "all"],
-                                                                             range=[INK, GREY])),
+                                                                             range=[AMBER, GREY])),
                 yOffset="universe:N")
             st.altair_chart((pts.mark_rule(strokeWidth=2).encode(x=alt.X("ci_low:Q", axis=alt.Axis(
-                format=fmt, gridColor="#ecebe7"), title={"hit": "Share of trades that made money", "median": "Median return",
+                format=fmt, gridColor="#1A1B1E", tickCount=6), title={"hit": "Share of trades that made money", "median": "Median return",
                 "mean": "Mean return"}[metric]), x2="ci_high:Q")
                              + pts.mark_point(filled=True, size=80).encode(x="estimate:Q")).properties(height=220),
                             width="stretch")
             gap = t[(t.view == view) & (t.universe == "gap")]
-            st.dataframe(pd.DataFrame({"Rule": gap.rule, "Survivors − all [95% CI]":
+            blotter(pd.DataFrame({"Rule": gap.rule, "Survivors − all [95% CI]":
                                        [fmt_est(r.estimate, r.ci_low, r.ci_high, r.estimable, indicative=r.indicative)
                                         for r in gap.itertuples()], "n (smaller group)": gap.n}),
                          hide_index=True, width="stretch")
@@ -62,7 +62,7 @@ if require(data, "grid"):
                           for r in b.itertuples()]
             piv = b.pivot(index="rule", columns="bound", values="value").rename(columns={
                 "gross": "Gross", "net": "Net (exit at last price)", "net_dead_minus_100": "Net, dead pools = −100%"})
-            st.dataframe(piv, width="stretch")
+            blotter(piv, signed=list(piv.columns))
             st.caption(f"Mean return {AFTER_ALL}, all pools. The net column inherits the last-print artefact (see the "
                        "Lie detector). The −100% column is the outer bound: a position in a pool that stopped trading is "
                        "booked as a total loss.")
@@ -70,8 +70,9 @@ if require(data, "grid"):
     wr = data.get("win_rate_table")
     if wr is not None and len(wr):
         st.subheader("Survivors vs all: share of winning trades and median trade")
-        st.caption("If your own backtest used only pools alive today, compare it with the all-pools column. Means "
-                   "are not used here: the pre-registered mean is dominated by last-print exits.")
+        st.caption("Alive = pools alive today; all = every pool, dead ones included; after 3 corrections = fees, "
+                   "slippage and 1 h late (pre-registered). Means are not used here: the pre-registered mean is "
+                   "dominated by last-print exits.")
         w = wr[wr.size_usd == size].copy()
 
         def _f(v, metric):
@@ -79,9 +80,9 @@ if require(data, "grid"):
         out = pd.DataFrame({
             "rule": w.rule.map(RULE_LABELS).fillna(w.rule),
             "metric": w.metric.map({"hit": "share winning", "median": "median trade"}),
-            "alive today, gross, on time": [_f(v, m) for v, m in zip(w.survivors_gross_on_time, w.metric)],
-            "all pools, gross, on time": [_f(v, m) for v, m in zip(w.all_gross_on_time, w.metric)],
-            f"all pools, {AFTER_ALL}": [_f(v, m) for v, m in zip(w.all_after_corrections, w.metric)],
+            "alive · gross": [_f(v, m) for v, m in zip(w.survivors_gross_on_time, w.metric)],
+            "all · gross": [_f(v, m) for v, m in zip(w.all_gross_on_time, w.metric)],
+            "all · after 3 corrections": [_f(v, m) for v, m in zip(w.all_after_corrections, w.metric)],
             "gap after corrections [95% CI]": [
                 ("not estimable" if pd.isna(r.gap_after_corrections) else
                  f"{100 * r.gap_after_corrections:+.1f} pp [{100 * r.gap_after_corrections_ci_low:+.1f}, "
@@ -89,7 +90,8 @@ if require(data, "grid"):
                 + (f" ({r.gap_after_corrections_flag})" if isinstance(r.gap_after_corrections_flag, str)
                    and r.gap_after_corrections_flag else "") for r in w.itertuples()],
             "n alive / all": [f"{a} / {b}" for a, b in zip(w.n_survivors, w.n_all)]})
-        st.dataframe(out, hide_index=True, width="stretch")
+        blotter(out, signed=["alive · gross", "all · gross", "all · after 3 corrections"],
+                hide_index=True)
         st.download_button("Download win_rate_table.csv", wr.to_csv(index=False), "win_rate_table.csv", "text/csv")
 
     d1 = data.get("d1_sensitivity")
@@ -100,13 +102,13 @@ if require(data, "grid"):
                            gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable), indicative=bool(r.indicative))
                                 if r.estimable else f"not estimable: {r.n_survivors} survivors (< 30)"
                                 for r in d1.itertuples()])
-            st.dataframe(d1.pivot_table(index=["definition", "n_survivors"], columns=["view", "metric"], values="gap",
+            blotter(d1.pivot_table(index=["definition", "n_survivors"], columns=["view", "metric"], values="gap",
                                         aggfunc="first"), width="stretch")
 
     terc = data.get("activity_terciles")
     if terc is not None and len(terc):
         with st.expander("Survivor gap by early-activity tercile (size-bias check, prereg §12.4)"):
-            st.dataframe(terc.assign(view=terc.view.map(view_label),
+            blotter(terc.assign(view=terc.view.map(view_label),
                                      gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable),
                                                   indicative=bool(r.indicative))
                                           if r.estimable else f"not estimable: {r.n_survivors} survivors (< 30)"
@@ -117,13 +119,13 @@ if require(data, "grid"):
     ex = data.get("executability")
     if ex is not None:
         with st.expander("Trades excluded because the size exceeded modelled pool depth"):
-            st.dataframe(ex, hide_index=True, width="stretch")
+            blotter(ex, hide_index=True, width="stretch")
 
     with st.expander("Per-DEX-group results (exploratory)"):
         tp = data.get("trades_public")
         if tp is not None:
             s = tp[(tp.size_usd == size) & (tp.lag_bars == 1)]
-            st.dataframe(s.assign(win=s.ret_net > 0).groupby(["rule", "stratum", "alive"])
+            blotter(s.assign(win=s.ret_net > 0).groupby(["rule", "stratum", "alive"])
                          .agg(trades=("ret_net", "size"), share_winning=("win", "mean"),
                               median_net=("ret_net", "median")).reset_index(), hide_index=True, width="stretch")
             st.caption(f"R4 only, {AFTER_ALL}. No CIs: per-group samples are small. Not a pre-registered test.")

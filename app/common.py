@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 import pandas as pd
 import streamlit as st
@@ -18,27 +19,136 @@ METRIC_LABELS = {"mean_ret": "Mean net return / trade", "hit_rate": "Hit rate",
                  "worst_ret": "Worst trade", "max_dd_units": "Max drawdown (trade-size units)"}
 
 
-# Palette (matches .streamlit/config.toml): one text colour, one neutral, one accent.
-INK, GREY, ACCENT = "#1c1f23", "#85898e", "#b4493d"
+# Terminal palette (matches .streamlit/config.toml). Green/red only for gain/loss or real-vs-fake contrast.
+BG, PANEL, BORDER = "#0B0B0C", "#131416", "#26282B"
+INK, GREY, AMBER, GREEN, RED = "#E6E6E6", "#8A8F98", "#FFA028", "#2DBE60", "#F0443A"
+STEP = "#4A4E55"  # neutral bar for intermediate steps
+ACCENT = AMBER
+MONO, SANS = "'IBM Plex Mono', monospace", "'IBM Plex Sans', sans-serif"
 
 CSS = """
 <style>
-.hero {font-size: 4.25rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; margin: 0.75rem 0 0.5rem;
-       font-variant-numeric: tabular-nums;}
-.hero .arrow {color: #85898e; font-weight: 400; padding: 0 0.15em;}
-.lede {font-size: 1.2rem; line-height: 1.55; color: #3d4248; max-width: 44rem; margin-bottom: 1.25rem;}
-[data-testid="stMainBlockContainer"] {padding-top: 2.5rem; max-width: 1180px;}
-[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {max-width: 52rem;}
-[data-testid="stMetricValue"] {font-variant-numeric: tabular-nums;}
-[data-testid="stCaptionContainer"] {color: #6b7075;}
-h1 {letter-spacing: -0.02em;}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+[data-testid="stMainBlockContainer"] {padding: 3.25rem 2.25rem 2rem; max-width: none;}
+[data-testid="stHeader"] {background: #0B0B0C; border-bottom: 1px solid #26282B; height: 2.25rem;}
+[data-testid="stVerticalBlock"] {gap: 0.7rem;}
+[data-testid="stHeaderActionElements"] {display: none;}
+h1 {font-family: 'IBM Plex Sans', sans-serif !important; font-weight: 500 !important; font-size: 1.6rem !important;
+    letter-spacing: -0.01em; padding: 0.4rem 0 0 !important;}
+[data-testid="stHeading"] h3, .sect {font-family: 'IBM Plex Mono', monospace !important; font-size: 0.72rem !important;
+    font-weight: 500 !important; text-transform: uppercase; letter-spacing: 0.14em; color: #FFA028 !important;
+    border-bottom: 1px solid #26282B; padding: 0.9rem 0 0.35rem !important; margin: 0 0 0.4rem !important;}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 0.92rem; line-height: 1.5; max-width: 62rem;}
+[data-testid="stMarkdownContainer"] li::marker {color: #FFA028;}
+[data-testid="stCaptionContainer"] p {font-family: 'IBM Plex Mono', monospace !important; font-size: 0.72rem;
+    color: #8A8F98; line-height: 1.5;}
+[data-testid="stExpander"] details {border: 1px solid #26282B; border-radius: 0; background: #131416;}
+[data-testid="stExpander"] summary p {font-family: 'IBM Plex Mono', monospace !important; font-size: 0.74rem !important;
+    text-transform: uppercase; letter-spacing: 0.1em; color: #E6E6E6;}
+[data-testid="stMetric"] {background: #131416; border: 1px solid #26282B; padding: 0.6rem 0.8rem;}
+[data-testid="stMetricLabel"] p {font-size: 0.68rem !important; text-transform: uppercase; letter-spacing: 0.1em;
+    color: #8A8F98 !important; font-family: 'IBM Plex Mono', monospace !important;}
+[data-testid="stMetricValue"] {font-size: 1.7rem; font-variant-numeric: tabular-nums;}
+[data-testid="stWidgetLabel"] p {font-size: 0.68rem !important; text-transform: uppercase; letter-spacing: 0.1em;
+    color: #8A8F98 !important; font-family: 'IBM Plex Mono', monospace !important;}
+.stButton button, .stDownloadButton button {font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em;
+    border: 1px solid #26282B; background: #131416;}
+[data-testid="stSidebarNav"] a span {font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em;}
+[data-testid="stSidebarNav"] a[aria-current="page"] {border-left: 2px solid #FFA028; background: #131416;}
+.statusbar {font-family: 'IBM Plex Mono', monospace; font-size: 0.7rem; color: #8A8F98; letter-spacing: 0.04em;
+    border: 1px solid #26282B; background: #131416; padding: 0.3rem 0.7rem; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis;}
+.statusbar b {font-weight: 500; color: #5E636B; margin-right: 0.35rem;}
+.statusbar span {color: #C4C8CE;}
+.statusbar i {font-style: normal; color: #3A3D42; padding: 0 0.55rem;}
+.kpis {display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #26282B; background: #131416;}
+.kpi {padding: 0.75rem 1rem 0.85rem; border-right: 1px solid #26282B;}
+.kpi:last-child {border-right: none;}
+.kpi .l {font-family: 'IBM Plex Mono', monospace; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.1em;
+    color: #8A8F98;}
+.kpi .s {font-family: 'IBM Plex Mono', monospace; font-size: 0.66rem; color: #5E636B; margin-top: 0.1rem;}
+.kpi .v {font-family: 'IBM Plex Mono', monospace; font-size: 2.15rem; font-weight: 500; color: #E6E6E6;
+    font-variant-numeric: tabular-nums; line-height: 1.15; margin-top: 0.35rem;}
+.kpi .v.amber {color: #FFA028;} .kpi .v.red {color: #F0443A;}
+.lede {font-family: 'IBM Plex Sans', sans-serif; font-size: 0.98rem; color: #B9BDC3; margin: 0.15rem 0 0.4rem;}
 </style>
 """
 
 
 def style() -> None:
-    """Font loading is in config.toml; this adds spacing and the hero number style."""
+    """Fonts and colours are in config.toml; this adds density, section labels, tiles and the status bar."""
     st.markdown(CSS, unsafe_allow_html=True)
+
+
+def section(label: str) -> None:
+    """Small uppercase amber section label (terminal style)."""
+    st.markdown(f'<div class="sect">{label}</div>', unsafe_allow_html=True)
+
+
+def kpi_tiles(tiles: list[tuple[str, str, str, str]]) -> None:
+    """tiles: (label, sub-label, value, tone) with tone in {'', 'amber', 'red'}."""
+    cells = "".join(f'<div class="kpi"><div class="l">{lab}</div><div class="s">{sub}</div>'
+                    f'<div class="v {tone}">{val}</div></div>' for lab, sub, val, tone in tiles)
+    st.markdown(f'<div class="kpis">{cells}</div>', unsafe_allow_html=True)
+
+
+def status_bar(data: dict) -> None:
+    """One thin line on every page: data source, cohort, rule, pre-registration, as-of date of the data pull."""
+    uni, m, hd = data.get("universe_public"), data.get("run_meta") or {}, data.get("headline") or {}
+    size = float(hd.get("headline_size_usd", 500.0))
+    items = [("DATA", "CoinGecko Onchain")]
+    if uni is not None:
+        items += [("COHORT", f"{len(uni):,} pools"), ("ALIVE", f"{int(uni['alive'].sum()):,}")]
+    items += [("RULE", f"${size:,.0f} / +2h entry / 30d hold"), ("PREREG", "v2.3")]
+    if m.get("snapshot_at"):
+        items.append(("AS-OF", str(m["snapshot_at"])[:10]))
+    st.markdown('<div class="statusbar">' + "<i>·</i>".join(f"<b>{k}</b><span>{v}</span>" for k, v in items)
+                + "</div>", unsafe_allow_html=True)
+
+
+def _signed_colour(v) -> str:
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return "" if pd.isna(v) or v == 0 else (f"color: {GREEN}" if v > 0 else f"color: {RED}")
+    s = str(v).strip()
+    if not s or s[0] not in "+-−" or s.lstrip("+-−").startswith(("0.0%", "0.00%", "0%")):
+        return ""
+    return f"color: {GREEN}" if s[0] == "+" else f"color: {RED}"
+
+
+_NUMLIKE = re.compile(r"^[+\-−$]?\s?[\d.,]+")
+
+
+def _numeric_columns(df: pd.DataFrame) -> list:
+    out = []
+    for c in df.columns:
+        col = df[c]
+        if pd.api.types.is_bool_dtype(col):
+            continue
+        if pd.api.types.is_numeric_dtype(col):
+            out.append(c)
+        elif col.dtype == object:
+            vals = [str(v).strip() for v in col if isinstance(v, str) and v.strip()]
+            if vals and sum(bool(_NUMLIKE.match(v)) for v in vals) >= 0.8 * len(vals):
+                out.append(c)
+    return out
+
+
+def blotter(df: pd.DataFrame, signed=(), right="auto", fmt: dict | None = None, **kw):
+    """Terminal-blotter table: mono, faint zebra, green/red on signed P&L columns, numbers right-aligned.
+    Presentation only: values are the same strings/numbers the page already computed. Sorting stays on."""
+    sty = df.style.format(fmt or {}, precision=2, na_rep="—")
+    sty = sty.apply(lambda d: pd.DataFrame([["background-color: #101113" if i % 2 else ""] * d.shape[1]
+                                             for i in range(d.shape[0])], index=d.index, columns=d.columns), axis=None)
+    sig = [c for c in signed if c in df.columns]
+    if sig:
+        sty = sty.map(_signed_colour, subset=sig)
+    cfg = dict(kw.pop("column_config", None) or {})
+    for c in (_numeric_columns(df) if right == "auto" else right):
+        if isinstance(c, (str, int)) and c in df.columns and c not in cfg:
+            cfg[c] = st.column_config.Column(alignment="right")
+    kw.setdefault("width", "stretch")
+    return st.dataframe(sty, column_config=cfg, **kw)
 
 
 STATIC_ONLY = ("Live data is off: no CoinGecko API key is configured for this app. Showing the pre-registered "
@@ -151,7 +261,7 @@ def posthoc_panel(data: dict) -> None:
     if not ph:
         return
     st.subheader("Post-hoc: tradable-print exit")
-    st.markdown(":red-badge[post-hoc, 10 Dec] " + ph.get("wording", ""))
+    st.markdown(":orange-badge[post-hoc, 10 Dec] " + ph.get("wording", ""))
     g = data.get("grid")
     size = float((data.get("headline") or {}).get("headline_size_usd", 500.0))
 
@@ -170,12 +280,13 @@ def posthoc_panel(data: dict) -> None:
             ("mean, all pools, after all three corrections", ("all", True, 1, "mean"), pct)]
     rows = {r["bracket_end"]: r for r in ph.get("rows", [])}
     lo, hi = rows.get("low", {}), rows.get("high", {})
-    st.dataframe(pd.DataFrame({
+    lo_col, hi_col = "post-hoc, stranded = total loss", "post-hoc, stranded sold at last tradable close"
+    blotter(pd.DataFrame({
         "R4, $%s" % f"{size:,.0f}": [s_[0] for s_ in spec],
         "pre-registered": [f(pre(*a)) for _, a, f in spec],
-        "post-hoc, stranded = total loss": [f(lo.get(k, float("nan"))) for k, _, f in spec],
-        "post-hoc, stranded sold at last tradable close": [f(hi.get(k, float("nan"))) for k, _, f in spec]}),
-        hide_index=True, width="stretch")
+        lo_col: [f(lo.get(k, float("nan"))) for k, _, f in spec],
+        hi_col: [f(hi.get(k, float("nan"))) for k, _, f in spec]}),
+        signed=["pre-registered", lo_col, hi_col], right=["pre-registered", lo_col, hi_col], hide_index=True)
     sh = ph.get("stranded_share") or {}
     st.caption(f":gray-badge[pre-registered] column unchanged. Post-hoc: {ph.get('scope', '')}; stranded "
                f"{pct_plain(sh.get('1', sh.get(1)))} of positions (1 h late). " + ph.get("note", ""))

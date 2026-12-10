@@ -3,7 +3,7 @@ import re
 import pandas as pd
 import streamlit as st
 
-from app.common import attribution, load_results, provenance, risk_note
+from app.common import blotter, attribution, load_results, provenance, risk_note
 from graveyard import config
 
 st.title("Method & pre-registration")
@@ -98,14 +98,14 @@ if cal and cal.get("buckets"):
     with st.expander("Reserve factor k by pool age"):
         st.markdown(f"**k by pool age, primary ({cal.get('version', 'v2.2')}; merged buckets share one k).** "
                     + (cal.get("method", "") or ""))
-        st.dataframe(_k_table(cal), width="stretch")
+        blotter(_k_table(cal), width="stretch")
         st.caption((h.get("statements") or {}).get("k_not_monotone", ""))
         if (cal.get("sensitivity_v2_2") or {}).get("buckets"):
             st.markdown("**k as registered in v2.2 (sensitivity `k_v2_2`).** Prereg §13: found before any backtest that "
                         "most young-bucket pools in this sample were already drained (reserve < $100 with 24 h volume "
                         "from before the drain) and that each bucket was sampled only at its youngest edge; v2.3 uses "
                         "live pools spread across each bucket. Both are reported.")
-            st.dataframe(_k_table(cal["sensitivity_v2_2"]), width="stretch")
+            blotter(_k_table(cal["sensitivity_v2_2"]), width="stretch")
             wf = data.get("waterfall")
             if wf is not None and len(wf) and "variant" in wf and (wf.variant == "k_v2_2").any():
                 lv = wf[(wf.kind == "level") & (wf.step == 3) & wf.variant.isin(["primary", "k_v2_2"])]
@@ -114,7 +114,7 @@ if cal and cal.get("buckets"):
                 if len(lv) and "estimate" in lv:
                     st.markdown("Mean return per trade after all three corrections (pre-registered), primary k vs "
                                 "v2.2 k (inherits the last-print artefact):")
-                    st.dataframe(lv.pivot_table(index="rule", columns="variant", values="estimate", aggfunc="first")
+                    blotter(lv.pivot_table(index="rule", columns="variant", values="estimate", aggfunc="first")
                                  .map(lambda x: f"{x:+.1%}"), width="stretch")
 wf_all = data.get("waterfall")
 if wf_all is not None and len(wf_all) and h.get("headline_size_usd"):
@@ -130,7 +130,7 @@ if wf_all is not None and len(wf_all) and h.get("headline_size_usd"):
             st.markdown("**Sensitivity runs, pre-registered mean after all three corrections (R4, $500).** Every row "
                         "inherits the last-print artefact; read them as a check on the model, not as returns. (The flat "
                         "0.25% fee rerun is withdrawn: identical by construction, D3.)")
-            st.dataframe(pd.DataFrame({"run": sv.variant.map(SENS),
+            blotter(pd.DataFrame({"run": sv.variant.map(SENS),
                                        "mean [95% CI]": [f"{r.estimate:+,.1%}  [{r.ci_low:+,.1%}, {r.ci_high:+,.1%}]"
                                                          for r in sv.itertuples()]}), hide_index=True, width="stretch")
 fl = data.get("fourth_lie") or {}
@@ -141,14 +141,14 @@ if fl.get("k_sensitivity_hit_median"):
         ks = pd.DataFrame(fl["k_sensitivity_hit_median"]).T
         ks.index = [i.replace("hit_", "share winning · ").replace("median_", "median · ").replace("_net_1h",
                     ", after all three corrections").replace("_gross_on_time", ", gross on time") for i in ks.index]
-        st.dataframe(ks.map(lambda x: f"{x:+.1%}"), width="stretch")
+        blotter(ks.map(lambda x: f"{x:+.1%}"), width="stretch")
 samp = data.get("sampling_summary")
 if samp:
     with st.expander("Sampling stages"):
         st.markdown(f"**Sampling:** {samp.get('windows_drawn')} one-minute windows in {len(samp.get('stages', []))} "
                     f"stages; stopped because {samp.get('stopped')}; {samp.get('truncated_windows')} windows hit the "
                     "600-trade read limit (inclusion is approximate there).")
-        st.dataframe(pd.DataFrame(samp.get("stages", [])).drop(columns=["eligible_by_stratum", "finished_at"],
+        blotter(pd.DataFrame(samp.get("stages", [])).drop(columns=["eligible_by_stratum", "finished_at"],
                                                                   errors="ignore"), hide_index=True, width="stretch")
 with st.expander("All disclosure statements (headline.json)"):
     for s in (h.get("statements") or {}).values():

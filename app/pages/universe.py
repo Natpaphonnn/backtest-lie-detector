@@ -2,7 +2,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import GREY, attribution, load_results, pct_plain, provenance, require, risk_note
+from app.common import blotter, GREY, attribution, load_results, pct_plain, provenance, require, risk_note
 
 st.title("The graveyard")
 st.markdown("Every Solana pool in the launch cohort, alive or dead. Pools were found in random minutes of trading "
@@ -37,7 +37,7 @@ if require(data, "universe_public"):
           .assign(dead_share=lambda d: 1 - d.alive / d.pools).reset_index())
     st.subheader("Death rate by DEX group")
     st.altair_chart(alt.Chart(by).mark_bar(color=GREY, cornerRadiusEnd=3).encode(
-        x=alt.X("dead_share:Q", title="Share dead at snapshot", axis=alt.Axis(format="%"),
+        x=alt.X("dead_share:Q", title="Share dead at snapshot", axis=alt.Axis(format="%", tickCount=5),
                 scale=alt.Scale(domain=[0, 1])),
         y=alt.Y("stratum:N", title=None, sort="-x"),
         tooltip=["stratum", "pools", "alive", alt.Tooltip("dead_share:Q", format=".1%")]), width="stretch")
@@ -46,7 +46,7 @@ if require(data, "universe_public"):
     if len(dead):
         st.subheader("How long dead pools lasted")
         st.altair_chart(alt.Chart(dead).mark_bar(color=GREY).encode(
-            x=alt.X("days_to_last_trade:Q", bin=alt.Bin(maxbins=40, extent=[0, float(dead.days_to_last_trade.max())]), title="Days from launch to last trade"),
+            x=alt.X("days_to_last_trade:Q", bin=alt.Bin(maxbins=40), title="Days from launch to last trade"),
             y=alt.Y("count():Q", title="Pools"), tooltip=[alt.Tooltip("count():Q", title="Pools")]),
             width="stretch")
 
@@ -57,7 +57,7 @@ if require(data, "universe_public"):
     log = pd.DataFrame(samp.get("sampling_log", [])) if samp.get("sampling_log") else data.get("sampling_log_summary")
     if log is not None and len(log):
         with st.expander("Sampling log (why candidates were kept or dropped)"):
-            st.dataframe(log, hide_index=True, width="stretch")
+            blotter(log, hide_index=True, width="stretch")
     provenance(data)
 
 attribution()

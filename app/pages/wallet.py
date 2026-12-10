@@ -1,6 +1,6 @@
 import streamlit as st
 
-from app.common import STATIC_ONLY, attribution, load_results, pct, risk_note, solscan
+from app.common import blotter, STATIC_ONLY, attribution, load_results, pct, risk_note, solscan
 from graveyard import config
 from graveyard.client import APIError
 from graveyard.costs import CostModel
@@ -12,8 +12,9 @@ st.title("Check a wallet")
 st.markdown("Paste a Solana wallet address to see which of its recent swaps were in pools that have since gone "
             "quiet. Read-only: nothing is connected, signed or stored.")
 
-addr = st.text_input("Solana wallet address", placeholder="e.g. 7xKX…")
-days = st.select_slider("Look-back window (days)", [7, 14, 30], 30)
+c1, c2 = st.columns([3, 1])
+addr = c1.text_input("Solana wallet address", placeholder="e.g. 7xKX…")
+days = c2.select_slider("Look-back window (days)", [7, 14, 30], 30)
 
 if not config.has_key():
     st.warning(STATIC_ONLY + " Wallet lookups need the key (wallet trades are an Analyst-plan endpoint).")
@@ -46,16 +47,16 @@ elif addr:
             st.caption(f"Inactive = no swap in the last {WALLET_DEAD_AFTER_DAYS} days or reserve < $1k now "
                        "(CoinGecko treats tokens with no valid swaps in 7 days as inactive).")
             med_obs, med_mod = t["obs_slippage"].median(), t["model_slippage"].median()
-            st.markdown(f"**Estimated slippage per swap (median):** observed vs hourly mid {pct(med_obs, 2)} · "
-                        f"modelled from pool volume {pct(med_mod, 2)}. Both are estimates, not exact fills.")
+            st.caption(f"Estimated slippage per swap (median): observed vs hourly mid {pct(med_obs, 2)} · "
+                       f"modelled from pool volume {pct(med_mod, 2)}. Both are estimates, not exact fills.")
             st.markdown(f"[Wallet on Solscan]({solscan(addr)})")
             st.subheader("Pools this wallet traded")
-            st.dataframe(p.sort_values(["alive_now", "wallet_volume_usd"], ascending=[True, False])
+            blotter(p.sort_values(["alive_now", "wallet_volume_usd"], ascending=[True, False])
                          .assign(solscan=lambda d: d["pool_address"].map(solscan)),
                          column_config={"solscan": st.column_config.LinkColumn("Solscan", display_text="open")},
                          hide_index=True, width="stretch")
             with st.expander("All swaps"):
-                st.dataframe(t, hide_index=True, width="stretch")
+                blotter(t, hide_index=True, width="stretch")
             if len(t) and res.get("analysed_pools", 0) < t.pool_address.nunique():
                 st.caption(f"Only the {res['analysed_pools']} pools with the most volume were analysed.")
 

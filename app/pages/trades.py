@@ -1,15 +1,15 @@
 import pandas as pd
 import streamlit as st
 
-from app.common import RULE_LABELS, STATIC_ONLY, attribution, load_results, pct, risk_note, solscan
+from app.common import blotter, RULE_LABELS, STATIC_ONLY, attribution, load_results, pct, risk_note, solscan
 from graveyard import config
 from graveyard.costs import age_bucket
 
 MAX_LIVE_CALLS = 10  # per browser session
 
 st.title("Trade explorer")
-st.markdown("Every simulated trade, with the arithmetic behind its fill. Prices are not stored here; you can "
-            "load one pool's candles live from CoinGecko.")
+st.markdown("Every simulated trade, with the arithmetic behind its fill. Select a row to inspect it; "
+            "prices are not stored here, but one pool's candles can be loaded live from CoinGecko.")
 
 data = load_results()
 tp = data.get("trades_public")
@@ -17,12 +17,7 @@ if tp is None:
     st.info("No results yet.")
 else:
     ex = (data.get("fourth_lie") or {}).get("exhibit_trade") or {}
-    if ex:
-        st.markdown(f"**Pinned: the exhibit trade** (R4, ${ex['size_usd']:,.0f}, 1 h late, pool "
-                    f"`{ex['pool_address'][:6]}…{ex['pool_address'][-4:]}`). The pool was sold down on 21 Jun 2025; "
-                    "15 hours later $2.60 of trading printed a price about ten million times the last real close, "
-                    "and the backtest sold at that print. Pick any other row to see its fill.")
-    c1, c2, c3 = st.columns(3)
+    c1, c2, c3, _ = st.columns([1, 1, 1, 1.4])
     rules = sorted(tp.rule.unique())
     rule = c1.selectbox("Rule", rules, index=rules.index("R4") if "R4" in rules else 0,
                         format_func=lambda r: RULE_LABELS.get(r, r))
@@ -31,13 +26,25 @@ else:
     lag = c3.radio("Execution", [1, 0], format_func={0: "on time", 1: "1 h late"}.get, horizontal=True)
     t = tp[(tp.rule == rule) & (tp.size_usd == size) & (tp.lag_bars == lag)].sort_values("ret_net")
     show = t[["pool_address", "stratum", "alive", "entry_ts", "exit_ts", "exit_reason", "ret_gross", "ret_net"]]
-    ev = st.dataframe(show, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row")
+    st.subheader(f"Blotter · {rule} · ${size:,.0f} · {'1h late' if lag else 'on time'} · {len(show):,} trades")
+    ts = lambda x: pd.Timestamp(x).strftime("%Y-%m-%d %H:%M")  # noqa: E731
+    view = show.rename(columns={"pool_address": "pool", "stratum": "dex", "entry_ts": "entry (UTC)",
+                                "exit_ts": "exit (UTC)", "exit_reason": "exit reason", "ret_gross": "gross",
+                                "ret_net": "net"})
+    ev = blotter(view, signed=["gross", "net"],
+                 fmt={"gross": "{:+,.1%}", "net": "{:+,.1%}", "entry (UTC)": ts, "exit (UTC)": ts},
+                 column_config={"pool": st.column_config.Column(width="medium")},
+                 hide_index=True, on_select="rerun", selection_mode="single-row", height=380)
     sel = ev.selection.rows if ev and hasattr(ev, "selection") else []
     pinned = show[show.pool_address == ex.get("pool_address")] if ex else show.iloc[:0]
     r = show.iloc[sel[0]] if sel else (pinned.iloc[0] if len(pinned) else (show.iloc[0] if len(show) else None))
     if r is not None:
         tr = t.loc[r.name]
         st.subheader(f"Fill math · {tr.pool_address[:6]}…{tr.pool_address[-4:]}")
+        if ex and tr.pool_address == ex.get("pool_address"):
+            st.caption(f"Pinned: the exhibit trade (R4, ${ex['size_usd']:,.0f}, 1 h late). The pool was sold down on "
+                       "21 Jun 2025; 15 hours later $2.60 of trading printed a price about ten million times the last "
+                       "real close, and the backtest sold at that print.")
         st.markdown(f"[Pool on Solscan]({solscan(tr.pool_address)}) · {tr.stratum} · "
                     f"{'alive today' if tr.alive else 'dead today'}")
         fee = tr.fee_pct if pd.notna(tr.fee_pct) else 0.25

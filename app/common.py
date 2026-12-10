@@ -71,6 +71,10 @@ h1 {font-family: 'IBM Plex Sans', sans-serif !important; font-weight: 500 !impor
 .kpi .v {font-family: 'IBM Plex Mono', monospace; font-size: 2.15rem; font-weight: 500; color: #E6E6E6;
     font-variant-numeric: tabular-nums; line-height: 1.15; margin-top: 0.35rem;}
 .kpi .v.amber {color: #FFA028;} .kpi .v.red {color: #F0443A;}
+.kpis.small {margin-bottom: 1.1rem;}
+.kpis.small .kpi {padding: 0.5rem 0.9rem 0.6rem;}
+.kpis.small .kpi .v {font-size: 1.45rem; margin-top: 0.2rem;}
+iframe[title="st.iframe"] {display: block;}
 .lede {font-family: 'IBM Plex Sans', sans-serif; font-size: 0.98rem; color: #B9BDC3; margin: 0.15rem 0 0.4rem;}
 </style>
 """
@@ -86,11 +90,12 @@ def section(label: str) -> None:
     st.markdown(f'<div class="sect">{label}</div>', unsafe_allow_html=True)
 
 
-def kpi_tiles(tiles: list[tuple[str, str, str, str]]) -> None:
+def kpi_tiles(tiles: list[tuple[str, str, str, str]], small: bool = False) -> None:
     """tiles: (label, sub-label, value, tone) with tone in {'', 'amber', 'red'}."""
     cells = "".join(f'<div class="kpi"><div class="l">{lab}</div><div class="s">{sub}</div>'
                     f'<div class="v {tone}">{val}</div></div>' for lab, sub, val, tone in tiles)
-    st.markdown(f'<div class="kpis">{cells}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="kpis{" small" if small else ""}" style="grid-template-columns: repeat({len(tiles)}, 1fr)">'
+                f'{cells}</div>', unsafe_allow_html=True)
 
 
 def status_bar(data: dict) -> None:

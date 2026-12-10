@@ -2,10 +2,12 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from app.hero import load_hero, render_hero
 from app.common import (AFTER_ALL, AMBER, BORDER, GREY, INK, RED, STEP, attribution, blotter, fmt_est, kpi_tiles,
                         load_results, pct, pct_plain, posthoc_panel, provenance, relabel, require, risk_note, section)
 
 st.title("Backtest Lie Detector")
+st.markdown('<p class="lede">How much of your Solana backtest is real?</p>', unsafe_allow_html=True)
 
 data = load_results()
 if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
@@ -20,18 +22,23 @@ if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
     mf = hd.get("megafilter_finding") or {}
     asof = str((data.get("run_meta") or {}).get("snapshot_at", ""))[:10]
 
-    st.markdown(f'<p class="lede">How much of your Solana backtest is real? Here, 1 trade in {round(1 / surv)} '
-                f'looked like a winner and 1 trade in {round(1 / alln)} actually was.</p>', unsafe_allow_html=True)
+    # ---------------------------------------------------------------- hero: the graveyard
+    hero = load_hero()
+    if hero:
+        render_hero(hero)
 
-    # ---------------------------------------------------------------- 1. KPI tiles
-    section(f"Survivorship test · Solana · R4 · ${size:,.0f} · 30d hold")
-    kpi_tiles([
-        ("Backtest win rate", "alive pools, before costs", pct_plain(surv), "amber"),
-        ("Real win rate", "all pools, net, 1h delay", pct_plain(alln), "red"),
-        ("Pools dead today", f"as of {asof}" if asof else "at snapshot",
-         pct_plain(1 - uni["alive"].mean()) if uni is not None else "—", ""),
-        ("Positions stopped trading before exit", "pool went quiet before day 30",
-         pct_plain(hd.get("share_stopped_before_exit")), "")])
+    # ---------------------------------------------------------------- KPI tiles (small); the hero carries the win rates
+    tiles = [("Pools dead today", f"as of {asof}" if asof else "at snapshot",
+              pct_plain(1 - uni["alive"].mean()) if uni is not None else "—", ""),
+             ("Positions stopped trading before exit", "pool went quiet before day 30",
+              pct_plain(hd.get("share_stopped_before_exit")), "")]
+    if mf.get("dead"):
+        tiles.append(("Dead pools a megafilter pull returns", f"{mf['dead']['k']:,} of {mf['dead']['n']:,} dead pools",
+                      pct_plain(mf["dead"]["share"]), "red"))
+    kpi_tiles(tiles, small=True)
+
+    # ---------------------------------------------------------------- below the fold: the numbers
+    st.subheader(f"The numbers · survivorship test · Solana · R4 · ${size:,.0f} · 30d hold")
 
     # ---------------------------------------------------------------- 2. step-down chart
     section("Win rate, step by step")

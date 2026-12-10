@@ -1,0 +1,127 @@
+{
+  "badge": "post-hoc, 10 Dec",
+  "wording": "After seeing the result we added one rule: an exit only counts on a candle where at least the trade size was traded. This is a post-hoc correction, not part of the pre-registration.",
+  "rule": "tradable-print exit (prereg \u00a79 D3)",
+  "scope": "R4, $500, k q50, both lags, the pre-registered paired executable trades",
+  "tag": "posthoc-v1",
+  "tag_commit": "6bc31267f9dce901a2eec455e1f794b8b80388e4",
+  "run_commit": "6bc31267f9dce901a2eec455e1f794b8b80388e4",
+  "same_trades_as_preregistered": true,
+  "n_trades": 9494,
+  "executable_counts": {
+    "pools_with_entry": 11754,
+    "not_executable_pools": 1068,
+    "not_executable_share": 0.09086268504338949,
+    "one_lag_only_pools": 1192,
+    "waterfall_pools": 9494,
+    "trades_lag0": 9494,
+    "trades_lag1": 9494
+  },
+  "stranded_share": {
+    "0": 0.9146829576574679,
+    "1": 0.9149989467031809
+  },
+  "rows": [
+    {
+      "bracket_end": "low",
+      "share winning, alive today, gross on time": 0.3275862068965517,
+      "share winning, all pools, gross on time": 0.013271539919949442,
+      "share winning, all pools, after all three corrections": 0.011902254055192754,
+      "median, all pools, after all three corrections": -1.0,
+      "mean, all pools, after all three corrections": -0.7503280400212582,
+      "mean, alive today, gross on time": 12.14984904114128
+    },
+    {
+      "bracket_end": "high",
+      "share winning, alive today, gross on time": 0.3275862068965517,
+      "share winning, all pools, gross on time": 0.0701495681483042,
+      "share winning, all pools, after all three corrections": 0.0554034126816937,
+      "median, all pools, after all three corrections": -0.9698133972756376,
+      "mean, all pools, after all three corrections": 2.118177840533242,
+      "mean, alive today, gross on time": 12.216903236410733
+    }
+  ],
+  "cells": [
+    {
+      "bracket_end": "low",
+      "share winning, alive today, gross on time": {
+        "estimate": 0.3275862068965517,
+        "ci_low": 0.24137161330049264,
+        "ci_high": 0.42105263157894735,
+        "n": 116
+      },
+      "share winning, all pools, gross on time": {
+        "estimate": 0.013271539919949442,
+        "ci_low": 0.010991224519383908,
+        "ci_high": 0.01569489709238089,
+        "n": 9494
+      },
+      "share winning, all pools, after all three corrections": {
+        "estimate": 0.011902254055192754,
+        "ci_low": 0.00977814462982204,
+        "ci_high": 0.014183103651028898,
+        "n": 9494
+      },
+      "median, all pools, after all three corrections": {
+        "estimate": -1.0,
+        "ci_low": -1.0,
+        "ci_high": -1.0,
+        "n": 9494
+      },
+      "mean, all pools, after all three corrections": {
+        "estimate": -0.7503280400212582,
+        "ci_low": -0.9131711441636899,
+        "ci_high": -0.48839894538329764,
+        "n": 9494
+      },
+      "mean, alive today, gross on time": {
+        "estimate": 12.14984904114128,
+        "ci_low": 1.3441785262892567,
+        "ci_high": 29.218650938025597,
+        "n": 116
+      }
+    },
+    {
+      "bracket_end": "high",
+      "share winning, alive today, gross on time": {
+        "estimate": 0.3275862068965517,
+        "ci_low": 0.24137161330049264,
+        "ci_high": 0.42105263157894735,
+        "n": 116
+      },
+      "share winning, all pools, gross on time": {
+        "estimate": 0.0701495681483042,
+        "ci_low": 0.06506669718092381,
+        "ci_high": 0.07534492474606182,
+        "n": 9494
+      },
+      "share winning, all pools, after all three corrections": {
+        "estimate": 0.0554034126816937,
+        "ci_low": 0.050825187357330145,
+        "ci_high": 0.06025449637372085,
+        "n": 9494
+      },
+      "median, all pools, after all three corrections": {
+        "estimate": -0.9698133972756376,
+        "ci_low": -0.9751208140648054,
+        "ci_high": -0.9644395381381653,
+        "n": 9494
+      },
+      "mean, all pools, after all three corrections": {
+        "estimate": 2.118177840533242,
+        "ci_low": 0.5775855109036017,
+        "ci_high": 4.280203088824364,
+        "n": 9494
+      },
+      "mean, alive today, gross on time": {
+        "estimate": 12.216903236410733,
+        "ci_low": 1.4231266034731596,
+        "ci_high": 29.28576874620075,
+        "n": 116
+      }
+    }
+  ],
+  "mean_plausible": true,
+  "note": "Stranded = no candle with at least the trade size traded at or after the planned exit. Low end: stranded positions are a total loss. High end: sold at the close of the last tradable candle with the usual cost model; generous for drained pools. The truth lies between the two ends.",
+  "demo_line": "\"Post-hoc, not pre-registered: count an exit only where $500 actually traded and the mean trade after all three corrections is between \u221275% and +212%.\""
+}

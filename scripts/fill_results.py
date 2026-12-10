@@ -33,6 +33,18 @@ def words(n: int) -> str:
     return f"{n:,}"
 
 
+def posthoc_values(res: Path) -> dict[str, str]:
+    ph = res / "headline_posthoc.json"
+    if not ph.exists():
+        return {}
+    h = json.loads(ph.read_text())
+    rows = {r["bracket_end"]: r for r in h["rows"]}
+    k = "share winning, all pools, after all three corrections"
+    return {"RESULT_POSTHOC_STRANDED": f"{100 * h['stranded_share']['1']:.1f}%",
+            "RESULT_POSTHOC_WIN_LOW": f"{100 * rows['low'][k]:.1f}%",
+            "RESULT_POSTHOC_WIN_HIGH": f"{100 * rows['high'][k]:.1f}%"}
+
+
 def values(res: Path) -> dict[str, str]:
     fl = json.loads((res / "fourth_lie.json").read_text())
     hl = json.loads((res / "headline.json").read_text())
@@ -71,6 +83,7 @@ def values(res: Path) -> dict[str, str]:
         "RESULT_NOT_EXECUTABLE_500": p(hl["not_executable_share_at_500"]),
         "RESULT_BRACKET_LOSS": f"{abs(100 * b.estimate):.0f}%",
         "RESULT_POSTHOC_LINE": posthoc,
+        **posthoc_values(res),
         "RESULT_MEGAFILTER_DEAD_N": f"{mf['dead']['n']:,}", "RESULT_MEGAFILTER_DEAD_K": str(mf["dead"]["k"]),
         "RESULT_MEGAFILTER_ALIVE_N": str(mf["alive"]["n"]), "RESULT_MEGAFILTER_ALIVE_K": str(mf["alive"]["k"]),
         "RESULT_SNAPSHOT_DATE": str(mf.get("queried", "")),

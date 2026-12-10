@@ -49,6 +49,11 @@ Headline results (R4: buy 2 h after launch, hold 30 days, $500; pre-registered, 
 The pre-registered primary metric was the mean return. It is dominated by the last-print exits above, so it is
 shown in the app in full but not quoted here as a return (prereg D3, written after the results were seen).
 
+**Post-hoc, not pre-registered (D3, tag `posthoc-v1`, run once).** If an exit only counts on a candle where at
+least $500 traded, {{RESULT_POSTHOC_STRANDED}} of positions can never be sold, and the share of trades that made
+money, all pools after all three corrections, is between {{RESULT_POSTHOC_WIN_LOW}} (stranded = total loss) and
+{{RESULT_POSTHOC_WIN_HIGH}} (stranded sold at the last tradable close).
+
 ## What goes beyond the recipe
 
 A survivorship-free backtester is one of the organisers' example ideas. This entry adds:

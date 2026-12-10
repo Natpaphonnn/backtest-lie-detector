@@ -132,3 +132,20 @@ included), 168 diagnostic and 714 v2.3 calibration (both ≤ 10 RPM, counted tow
      today's fee" does not describe what was used.
   3. Results are very sensitive to k (honest: q25 +276%, q50 +1,830%, q75 +14,421%, v2.2 k +110%).
   4. All 800 sampling windows were truncated at 600 trades.
+
+## Session 5 — 10 Dec 2026 (FABLE R4 FIX list; no pre-registered rerun)
+- D3 in prereg §9 (34325e0), addendum before the post-hoc run (6bc3126).
+- First screen rebuilt on win rates (33.6 / 10.2 / 3.6%); "honest" renamed; haircut.csv → win_rate_table.csv;
+  fourth_lie.json; Q5 wording; flat-fee sensitivity withdrawn; DEMO/X on win-rate slots; check_release fails on
+  mean-return claims (cd4d00b).
+- Pool fee null confirmed from the API on 3 live pools (3 calls).
+- Exhibit trade pinned; drain-then-dust-print confirmed on chain for 3 pools (8 CoinGecko calls + 3 public
+  Solana RPC lookups) → data/results/artefact_check.json (cbae5b9).
+- Pools with no candle at or after T_d: 10,858 of 22,612 (48.0%); none at or after T_d + 1 h: 12,065.
+- Post-hoc tradable-print exit: tagged posthoc-v1 (6bc3126), run once: 91.5% of R4 $500 positions stranded;
+  share winning, all pools after all three corrections, 1.2% (low) to 5.5% (high); results in *_posthoc files.
+- Pre-push slip in 442d8e7 (check run before `git add`): a 12.4 MB trades_public.parquet is in git history.
+  Fixed going forward (2 MB, headline subset); history not rewritten (no force-push).
+
+### API calls used so far (10 Dec)
+≈ 123k of the 250k Trading budget + 11 calls this session.

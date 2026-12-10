@@ -2,7 +2,8 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import RULE_LABELS, attribution, fmt_est, load_results, pct, provenance, require, risk_note
+from app.common import (AFTER_ALL, RULE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
+                        require, risk_note, view_label)
 
 st.title("Survivors vs everyone")
 st.markdown("The same rule, run on the pools still alive today and on the full launch cohort (dead pools included). "
@@ -14,13 +15,14 @@ if require(data, "grid"):
     c1, c2, c3 = st.columns(3)
     size = c1.selectbox("Trade size", sorted(g.size_usd.unique()), index=None, placeholder="$500",
                         format_func=lambda s: f"${s:,.0f}") or 500.0
-    metric = c2.radio("Metric", ["mean", "median", "hit"], horizontal=True,
-                      format_func={"mean": "mean return", "median": "median return", "hit": "hit rate"}.get)
+    metric = c2.radio("Metric", ["hit", "median", "mean"], horizontal=True,
+                      format_func={"mean": "mean return (pre-registered primary; see the fourth lie)",
+                                   "median": "median return", "hit": "share of trades that made money"}.get)
     kq = c3.radio("Liquidity assumption (k)", ["q50", "q25", "q75"], horizontal=True,
                   format_func={"q50": "median", "q25": "thin (q25)", "q75": "deep (q75)"}.get)
 
     rows = []
-    for label, costs, lag in (("Gross (no costs, on time)", False, 0), ("Net (fees + slippage, 1 h late)", True, 1)):
+    for label, costs, lag in (("Gross (no costs, on time)", False, 0), (f"Net (fees + slippage, 1 h late) = {AFTER_ALL}", True, 1)):
         sub = g[(g.size_usd == size) & (g.k_q == kq) & (g.costs == costs) & (g.lag_bars == lag)
                 & (g["drop"] == "0") & (g.metric == metric)]
         for r in sub.itertuples():
@@ -59,31 +61,52 @@ if require(data, "grid"):
         piv = b.pivot(index="rule", columns="bound", values="value").rename(columns={
             "gross": "Gross", "net": "Net (exit at last price)", "net_dead_minus_100": "Net, dead pools = −100%"})
         st.dataframe(piv, width="stretch")
-        st.caption("Honest (all pools, 1 h late) mean return. The −100% column is the outer bound: a position in a "
-                   "pool that stopped trading is booked as a total loss.")
+        st.caption(f"Mean return {AFTER_ALL}, all pools. The net column inherits the last-print artefact (see the "
+                   "Lie detector). The −100% column is the outer bound: a position in a pool that stopped trading is "
+                   "booked as a total loss.")
 
-    hc = data.get("haircut")
-    if hc is not None:
-        st.subheader("Haircut table")
-        st.markdown("If your backtest used survivors only, no costs and on-time fills, subtract this:")
-        st.dataframe(hc.assign(rule=hc.rule.map(RULE_LABELS).fillna(hc.rule),
-                               naive=hc.estimate_naive.map(pct), honest=hc.estimate_honest.map(pct),
-                               haircut=hc.haircut_pts.map(pct))[["rule", "size_usd", "naive", "honest", "haircut"]],
-                     hide_index=True, width="stretch")
-        st.download_button("Download haircut.csv", hc.to_csv(index=False), "haircut.csv", "text/csv")
+    wr = data.get("win_rate_table")
+    if wr is not None and len(wr):
+        st.subheader("Survivors vs all: share of winning trades and median trade")
+        st.markdown("If your own backtest used only pools alive today, compare it with the all-pools column. "
+                    "Means are not used here: the pre-registered mean is dominated by last-print exits.")
+        w = wr[wr.size_usd == size].copy()
+
+        def _f(v, metric):
+            return "not estimable" if pd.isna(v) else (pct_plain(v) if metric == "hit" else pct(v))
+        out = pd.DataFrame({
+            "rule": w.rule.map(RULE_LABELS).fillna(w.rule),
+            "metric": w.metric.map({"hit": "share winning", "median": "median trade"}),
+            "alive today, gross, on time": [_f(v, m) for v, m in zip(w.survivors_gross_on_time, w.metric)],
+            "all pools, gross, on time": [_f(v, m) for v, m in zip(w.all_gross_on_time, w.metric)],
+            f"all pools, {AFTER_ALL}": [_f(v, m) for v, m in zip(w.all_after_corrections, w.metric)],
+            "gap after corrections [95% CI]": [
+                ("not estimable" if pd.isna(r.gap_after_corrections) else
+                 f"{100 * r.gap_after_corrections:+.1f} pp [{100 * r.gap_after_corrections_ci_low:+.1f}, "
+                 f"{100 * r.gap_after_corrections_ci_high:+.1f}]")
+                + (f" ({r.gap_after_corrections_flag})" if isinstance(r.gap_after_corrections_flag, str)
+                   and r.gap_after_corrections_flag else "") for r in w.itertuples()],
+            "n alive / all": [f"{a} / {b}" for a, b in zip(w.n_survivors, w.n_all)]})
+        st.dataframe(out, hide_index=True, width="stretch")
+        st.download_button("Download win_rate_table.csv", wr.to_csv(index=False), "win_rate_table.csv", "text/csv")
 
     d1 = data.get("d1_sensitivity")
     if d1 is not None and len(d1):
         st.subheader("Does the alive threshold matter? (R4, headline size)")
         st.markdown((data.get("headline") or {}).get("statements", {}).get("d1_data_informed", ""))
-        d1 = d1.assign(gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable), indicative=bool(r.indicative))
+        d1 = d1.assign(view=d1.view.map(view_label),
+                       gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable), indicative=bool(r.indicative))
+                            if r.estimable else f"not estimable: {r.n_survivors} survivors (< 30)"
                             for r in d1.itertuples()])
         st.dataframe(d1.pivot_table(index=["definition", "n_survivors"], columns=["view", "metric"], values="gap",
                                     aggfunc="first"), width="stretch")
     terc = data.get("activity_terciles")
     if terc is not None and len(terc):
         with st.expander("Survivor gap by early-activity tercile (size-bias check, prereg §12.4)"):
-            st.dataframe(terc.assign(gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable))
+            st.dataframe(terc.assign(view=terc.view.map(view_label),
+                                     gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable),
+                                                  indicative=bool(r.indicative))
+                                          if r.estimable else f"not estimable: {r.n_survivors} survivors (< 30)"
                                           for r in terc.itertuples()])[["tercile", "view", "metric", "gap",
                                                                         "n_survivors", "n_all"]],
                          hide_index=True, width="stretch")
@@ -97,11 +120,10 @@ if require(data, "grid"):
         tp = data.get("trades_public")
         if tp is not None:
             s = tp[(tp.size_usd == size) & (tp.lag_bars == 1)]
-            st.dataframe(s.groupby(["rule", "stratum", "alive"]).agg(trades=("ret_net", "size"),
-                                                                    mean_net=("ret_net", "mean"),
-                                                                    median_net=("ret_net", "median"))
-                         .reset_index(), hide_index=True, width="stretch")
-            st.caption("No CIs: per-group samples are small. Not a pre-registered test.")
+            st.dataframe(s.assign(win=s.ret_net > 0).groupby(["rule", "stratum", "alive"])
+                         .agg(trades=("ret_net", "size"), share_winning=("win", "mean"),
+                              median_net=("ret_net", "median")).reset_index(), hide_index=True, width="stretch")
+            st.caption(f"R4 only, {AFTER_ALL}. No CIs: per-group samples are small. Not a pre-registered test.")
     provenance(data)
 
 attribution()

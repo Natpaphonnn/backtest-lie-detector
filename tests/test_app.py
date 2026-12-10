@@ -20,7 +20,8 @@ def test_page_renders_with_results(use_results, page):
 def test_lie_detector_headline(use_results):
     at = AppTest.from_file("../app/pages/lie_detector.py", default_timeout=60).run()
     assert any("How much of your Solana backtest is real?" in m.value for m in at.markdown)
-    assert any("prereg-v2.1" in c.value for c in at.caption)
+    assert any("prereg-v2.3" in c.value for c in at.caption)
+    assert any("1 trade in" in m.value for m in at.markdown)          # R4 Q4 lead sentence
     for t in at.toggle:  # every switch combination renders
         t.set_value(False)
     at.run()

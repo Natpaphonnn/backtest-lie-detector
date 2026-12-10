@@ -12,9 +12,10 @@ import numpy as np
 import pandas as pd
 
 from .costs import AGE_BUCKETS, CostModel
+from .derived import derive_r4
 from .engine import RULES, run_rule
 from .lies import (INDICATIVE_N, MIN_N, NAIVE_ORDER, Resampler, choose_naive_universe, executable_pairs,
-                   fallback_headline, grid_cells, haircut_table, share_ci, shapley_table, sol_relative, stat,
+                   fallback_headline, grid_cells, win_rate_table, share_ci, shapley_table, sol_relative, stat,
                    waterfall, with_pool_weights, _ci)
 from .stats import survivor_gap
 from .universe import D1_SENSITIVITY_USD, ipw_weights
@@ -45,8 +46,25 @@ STATEMENTS = {
     "scope_wsol": "Pools are found through wSOL trades, so the cohort is wSOL-quoted in practice; USDC/USDT-quoted "
                   "pools number zero by design.",
     "ci_scope": "Confidence intervals are conditional on one launch quarter (Q2 2025) and do not cover other regimes.",
-    "fees": "pool_fee_percentage is today's fee, not the 2025 fee; a flat 0.25% fee rerun is shown as sensitivity.",
+    "fees": "CoinGecko returned no pool fee for any of the 22,612 pools, so every swap is charged a flat 0.25% plus "
+            "a $0.05 network fee. Real fees in 2025 varied by DEX and are not known here.",
+    "fee_materiality": "A fee of 1% instead of 0.25% would move a round trip by about 1.5 points, small beside the "
+                       "losses shown.",
     "proxy": "Reserve proxy R = k(age) x 24h volume: understates rug losses, overstates impact on CLMM/DLMM pools.",
+    "k_not_monotone": "The reserve factor k is lower for pools aged 6–24 hours (0.046) than for 0–6 hours (0.18). For "
+                      "pools under a day old the volume figure is volume since launch, which is smallest for the "
+                      "youngest pools. The values are as sampled; nothing was smoothed.",
+    "k_sensitivity": "The mean swings from +276% to +14,421% across the k quartiles. That swing measures how much "
+                     "liquidity the model assumes behind impossible prints. It is not uncertainty about a real return.",
+    "truncated_windows": "Every one of the 800 sampled minutes held more wSOL trades than the 600 we read. Which 600 the "
+                         "API returns is not documented. The cohort is therefore pools that appear in that slice, and "
+                         "inclusion probabilities are approximate.",
+    "ipw": "The weighted result (+1,137%) assumes whole minutes were read. They were not, so treat it as indicative "
+           "only.",
+    "not_estimable": "Not estimable: fewer than 30 survivors (10 in the low-activity third; 21 at the $10k "
+                     "threshold).",
+    "run_once": "Results were run once, as pre-registered, and not rerun (run at commit 7972fd9, results commit "
+                "442d8e7).",
 }
 
 
@@ -205,9 +223,7 @@ def build_report(uni_full: pd.DataFrame, load: Callable[[dict], pd.DataFrame], c
         bl = paired.get((rule.id, hs))
         if not bl or not _keep(bl):
             continue
-        ff = _restrict(run(rule, cost_model(cal_age, "q50", flat_fee_pct=0.25), hs), _keep(bl))
-        if all(len(t) for t in ff.values()):
-            wfs.append(waterfall(ff, rs, alive_col).assign(rule=rule.id, size_usd=hs, variant="flat_fee_0.25"))
+        # D3: the flat-0.25% fee sensitivity is withdrawn (every pool's fee is null -> identical by construction)
         v22 = cal_age.get("sensitivity_v2_2") or {}
         if v22.get("buckets"):  # prereg §13.3: as-registered v2.2 k, same pools as the primary
             kv = _restrict(run(rule, cost_model(v22, "q50"), hs), _keep(bl))
@@ -230,7 +246,7 @@ def build_report(uni_full: pd.DataFrame, load: Callable[[dict], pd.DataFrame], c
         allt.to_parquet(Path(private_dir) / "trades_full.parquet", index=False)
     public_trade_subset(allt, HEADLINE_RULE, headline_size).to_parquet(res / "trades_public.parquet", index=False)
     if len(grid_df):
-        haircut_table(grid_df).to_csv(res / "haircut.csv", index=False)
+        win_rate_table(grid_df).to_csv(res / "win_rate_table.csv", index=False)  # R4 FIX 3
 
     v1 = []
     for (rid, size), bl in paired.items():
@@ -287,4 +303,6 @@ def build_report(uni_full: pd.DataFrame, load: Callable[[dict], pd.DataFrame], c
             "headline_size_usd": headline_size, "naive_universe": naive_col,
             "n_boot": n_boot, "quick": quick, "run_at": pd.Timestamp.now(tz="UTC").isoformat()}
     (res / "run_meta.json").write_text(json.dumps(meta, indent=2, default=str))
+    if (res / "trades_public.parquet").exists() and len(pd.read_parquet(res / "trades_public.parquet")):
+        derive_r4(res)  # R4 / D3 derived tables (win rates, artefact counts); no new numbers
     return meta

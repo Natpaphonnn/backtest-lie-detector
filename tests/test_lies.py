@@ -73,7 +73,7 @@ def test_waterfall_v21_structure_and_paired_steps():
     wf = waterfall(runs, Resampler(u, n_boot=300))
     levels = wf[wf.kind == "level"].reset_index(drop=True)
     assert list(levels.correction.fillna("naive")) == ["naive", "dead_pools", "costs", "late_1h"]
-    assert levels.label.iloc[-1].endswith("= honest")
+    assert levels.label.iloc[-1].endswith("= after all three corrections (pre-registered)")
     t0, t1 = runs[0], runs[1]
     assert levels.estimate.iloc[0] == pytest.approx(t0.ret_gross[t0.alive].mean())
     assert levels.estimate.iloc[3] == pytest.approx(t1.ret_net.mean())

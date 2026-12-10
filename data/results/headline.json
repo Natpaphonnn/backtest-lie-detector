@@ -44,8 +44,15 @@
     "estimand": "The cohort is young Solana pools weighted by their early (pre-entry) trading activity, i.e. pools as a trader meets them on the tape, not all launches.",
     "scope_wsol": "Pools are found through wSOL trades, so the cohort is wSOL-quoted in practice; USDC/USDT-quoted pools number zero by design.",
     "ci_scope": "Confidence intervals are conditional on one launch quarter (Q2 2025) and do not cover other regimes.",
-    "fees": "pool_fee_percentage is today's fee, not the 2025 fee; a flat 0.25% fee rerun is shown as sensitivity.",
-    "proxy": "Reserve proxy R = k(age) x 24h volume: understates rug losses, overstates impact on CLMM/DLMM pools."
+    "fees": "CoinGecko returned no pool fee for any of the 22,612 pools, so every swap is charged a flat 0.25% plus a $0.05 network fee. Real fees in 2025 varied by DEX and are not known here.",
+    "fee_materiality": "A fee of 1% instead of 0.25% would move a round trip by about 1.5 points, small beside the losses shown.",
+    "proxy": "Reserve proxy R = k(age) x 24h volume: understates rug losses, overstates impact on CLMM/DLMM pools.",
+    "k_not_monotone": "The reserve factor k is lower for pools aged 6\u201324 hours (0.046) than for 0\u20136 hours (0.18). For pools under a day old the volume figure is volume since launch, which is smallest for the youngest pools. The values are as sampled; nothing was smoothed.",
+    "k_sensitivity": "The mean swings from +276% to +14,421% across the k quartiles. That swing measures how much liquidity the model assumes behind impossible prints. It is not uncertainty about a real return.",
+    "truncated_windows": "Every one of the 800 sampled minutes held more wSOL trades than the 600 we read. Which 600 the API returns is not documented. The cohort is therefore pools that appear in that slice, and inclusion probabilities are approximate.",
+    "ipw": "The weighted result (+1,137%) assumes whole minutes were read. They were not, so treat it as indicative only.",
+    "not_estimable": "Not estimable: fewer than 30 survivors (10 in the low-activity third; 21 at the $10k threshold).",
+    "run_once": "Results were run once, as pre-registered, and not rerun (run at commit 7972fd9, results commit 442d8e7)."
   },
   "d1_tooltip": "Alive = \u2265 $1k volume in the last 30 days and \u2265 $1k reserves. Rule revised once before any backtest; see Method.",
   "sampling": {

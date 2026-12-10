@@ -1,19 +1,20 @@
-# 3-minute demo (from FABLE R2 §C11, adapted to the built pages)
+# 3-minute demo (FABLE R4 Q4; replaces the R2 C11 plan)
 
-Record against the deployed app ({{LIVE_APP_URL}}), 1440×900 browser, dark theme. Keep the cursor on the waterfall
-for the first 15 seconds. All numbers below come from `data/results/headline.json`, `waterfall.parquet` and
-`haircut.csv` after the pre-registered run; `scripts/check_release.py` fails while any slot is unfilled.
+Record against the deployed app ({{LIVE_APP_URL}}), 1440×900 browser, dark theme. Keep the cursor on the three
+win-rate bars for the first 15 seconds. Numbers come from `data/results/fourth_lie.json` and `headline.json`
+(pre-registered run, prereg D3 for the headline choice); `scripts/check_release.py` fails while any slot is unfilled
+or any line quotes a mean return outside its pre-registered framing.
 
 | Time | Screen (page → action) | Spoken |
 |---|---|---|
-| 0:00–0:15 | **Lie detector**, R4 · ${{RESULT_HEADLINE_SIZE}}, all switches on; cursor on the blue "Naive" bar, then the green "honest" bar | "Backtest a simple hold on Solana launch pools that are alive today and you get {{RESULT_NAIVE_R4}} a trade. The honest number is {{RESULT_HONEST_R4}}." |
-| 0:15–0:45 | Same page: toggle **Include dead pools** off and on; point at the "+ dead pools" bar | "{{RESULT_COHORT_N}} pools from Q2 2025 are in this cohort. Only {{RESULT_ALIVE_N}} still trade. Most backtests never see the rest. CoinGecko's on-chain history still has their candles: a megafilter query today returns {{RESULT_MEGAFILTER_DEAD_SHARE}} of the dead ones." |
-| 0:45–1:10 | Toggle **Fees & slippage**, then **1 h late execution**; the metric on the right changes | "Add pool fees and price impact at ${{RESULT_HEADLINE_SIZE}}. Then arrive one hour late." (Point at the Shapley table: "{{RESULT_TOP_CORRECTION}} takes the biggest share.") |
-| 1:10–1:30 | **Fragility check** → "drop top-5 trades"; point at the grey dashed bars | "Take out the five best trades and this is what is left: {{RESULT_HONEST_NO_TOP5}}." |
-| 1:30–1:55 | **Trade explorer** → R4, 1 h late → click a row with alive unticked → fill maths → **Pool on Solscan** → back → **Load hourly candles (live)** | "Every number opens: pool age, modelled depth, fee, price impact, and the candles straight from CoinGecko." |
-| 1:55–2:20 | **Check a wallet** → paste {{DEMO_WALLET}} | "Paste a wallet: these recent swaps were in pools that have since gone quiet." |
-| 2:20–2:40 | **Survivors vs everyone** → scroll to **Haircut table** → **Download haircut.csv**; then **The graveyard** → cohort download | "If your own backtest used survivors only, discount it by this much: {{RESULT_HAIRCUT_R4}} for a 30-day hold." |
-| 2:40–3:00 | **Method & pre-registration**: the prereg hashes and the sampling table | "Rules, stopping rule and tests were fixed in a tagged pre-registration before the first run. CoinGecko on-chain endpoints, Solana pools and wallets. Paper results, not advice." |
+| 0:00–0:15 | **Lie detector**, first screen; cursor on the three bars, top to bottom | "Take {{RESULT_N_TRADES_WORDS}} Solana launch pools from spring 2025. Buy each one two hours after launch and hold for a month. Test that only on the pools still alive today and one trade in {{RESULT_ONE_IN_ALIVE_WORDS}} makes money. Include the dead ones and real costs, and it is one in {{RESULT_ONE_IN_NET_WORDS}}." |
+| 0:15–0:30 | Same screen; cursor on the first two tiles | "{{RESULT_STOPPED_SHARE_ROUND}} of those positions were in a pool that stopped trading before the exit date. And a default pool query today returns about {{RESULT_MEGAFILTER_DEAD_SHARE_ROUND}} of the dead pools, so most backtests never see them." |
+| 0:30–1:00 | Scroll to **The fourth lie: last-print exits**; open the exhibit trade in the Trade explorer | "With the dead pools added, the pre-registered mean came out at plus twelve million percent. Here is the trade that does it: the pool is drained, fifteen hours later a $2.60 trade prints a price about ten million times the last close, and a naive exit sells at it." |
+| 1:00–1:25 | **The mean, exactly as pre-registered**: the log-axis waterfall, then the total-loss bracket line | "We did not change it. Book a dead pool as a total loss and the pre-registered mean says the average trade loses {{RESULT_BRACKET_LOSS}}." |
+| 1:25–1:50 | Post-hoc panel if it was run (badge visible); otherwise the "without the top 1% of trades" line | {{RESULT_POSTHOC_LINE}} |
+| 1:50–2:15 | **The graveyard**: megafilter share, cohort download | "CoinGecko's trade and candle history still holds these pools. That is what makes the test possible." |
+| 2:15–2:35 | **Check a wallet** → paste {{DEMO_WALLET}} | "Paste a wallet: these recent swaps were in pools that have since gone quiet." |
+| 2:35–3:00 | **Method & pre-registration**: tags, staged stopping rule, D3, limitations | "Rules, stopping rule and tests were fixed in a tagged pre-registration and run once. The one change made after seeing the results is written down as D3. Paper results, not advice." |
 
-Checklist before recording: app awake; wallet address chosen and checked once (not a private person's wallet you
-don't have permission to show; use a public, well-known address); browser zoom 100%; notifications off.
+Checklist before recording: app awake; wallet address chosen and checked once (a public, well-known address, not a
+private person's wallet); browser zoom 100%; notifications off.

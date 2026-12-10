@@ -56,7 +56,7 @@ def test_k_by_age_calibration_merges_thin_bucket(run):
 def test_backtests_use_cache_only_and_write_public_files(run):
     res = run["results"]
     for name in ("grid.parquet", "waterfall.parquet", "shapley.parquet", "bracket.parquet", "trades_public.parquet",
-                 "universe_public.parquet", "cohort.csv", "haircut.csv", "executability.csv", "headline.json",
+                 "universe_public.parquet", "cohort.csv", "win_rate_table.csv", "executability.csv", "headline.json",
                  "run_meta.json", "survivor_gap_v1.parquet"):
         assert (res / name).exists(), name
     assert len(run["session"].calls) == run["calls_before_backtest"], "backtests must not call the API"
@@ -76,8 +76,9 @@ def test_waterfall_and_attribution_consistent(run):
     sh = pd.read_parquet(run["results"] / "shapley.parquet")
     s = sh[(sh.rule == "R4") & (sh.size_usd == 500.0) & (sh.variant == "primary")]
     assert s.shapley_estimate.sum() == pytest.approx(honest_minus_naive)
-    assert {"primary", "naive_alive_t90", "naive_in_megafilter", "pool_bootstrap", "dead_exit_total_loss", "k_q25", "k_q75", "flat_fee_0.25",
+    assert {"primary", "naive_alive_t90", "naive_in_megafilter", "pool_bootstrap", "dead_exit_total_loss", "k_q25", "k_q75",
             "sol_relative"} <= set(wf.variant)
+    assert "flat_fee_0.25" not in set(wf.variant)                     # D3: withdrawn (null fees -> identical)
     # dead pools make the hold baseline worse in this synthetic cohort
     assert lv.delta_estimate.iloc[1] < 0
 
@@ -174,3 +175,17 @@ def test_headline_size_drops_to_100_when_most_500_trades_not_executable(tmp_path
     r = run_fake_pipeline(tmp_path, n_boot=20, quick=True, cal_override=thin, n_alive=6, n_dead=6, n_tiny=0)
     h = json.loads((r["results"] / "headline.json").read_text())
     assert h["not_executable_share_at_500"] > 0.5 and h["headline_size_usd"] == 100.0
+
+
+def test_win_rate_table_replaces_mean_haircut(run):
+    res = run["results"]
+    assert not (res / "haircut.csv").exists()
+    w = pd.read_csv(res / "win_rate_table.csv")
+    assert set(w.metric) == {"hit", "median"} and not any("mean" in c for c in w.columns)
+    g = pd.read_parquet(res / "grid.parquet")
+    r = w[(w.rule == "R4") & (w.metric == "hit")].iloc[0]
+    cell = g[(g.rule == "R4") & (g.size_usd == r.size_usd) & (g.k_q == "q50") & (g["drop"] == "0")
+             & (g.metric == "hit") & (g.universe == "all") & g.costs & (g.lag_bars == 1)].iloc[0]
+    assert r.all_after_corrections == pytest.approx(cell.estimate)
+    hl = json.loads((res / "headline.json").read_text())
+    assert "flat 0.25% plus a $0.05 network fee" in hl["statements"]["fees"]

@@ -5,7 +5,7 @@ sampling window) within stratum, or by pool (secondary). One resample matrix is 
 so every comparison (waterfall steps, survivors vs all, Shapley shares) is paired.
 
 Corrections (switches): dead pools (survivorship), fees & slippage (costs), 1 h late (execution lag).
-Honest = all three applied. Removing top trades is a FRAGILITY check, not a correction (§11.3).
+"After all three corrections (pre-registered)" = all three applied (formerly "honest", renamed in D3). Removing top trades is a FRAGILITY check, not a correction (§11.3).
 """
 from __future__ import annotations
 
@@ -239,7 +239,7 @@ WATERFALL_ORDER = ("dead_pools", "costs", "late_1h")  # fixed display order (§1
 
 def waterfall(trades_by_lag: dict[int, pd.DataFrame], rs: Resampler, alive_col: str = "alive",
               fragility: bool = True) -> pd.DataFrame:
-    """Naive -> + dead pools -> + fees & slippage -> + 1 h late = honest, then fragility bars (honest minus
+    """Naive -> + dead pools -> + fees & slippage -> + 1 h late = after all three corrections, then fragility bars (that level minus
     top-5 / top-1% trades). Levels and step changes with paired bootstrap CIs; whiskers from all orderings."""
     vals = combo_values(trades_by_lag, rs, alive_col)
     attr = attribution(vals).set_index("correction")
@@ -251,7 +251,7 @@ def waterfall(trades_by_lag: dict[int, pd.DataFrame], rs: Resampler, alive_col: 
         if c is not None:
             applied = applied | {c}
         p, b, n = vals[applied]
-        row = {"step": i, "kind": "level", "label": labels[i] + (" = honest" if i == 3 else ""),
+        row = {"step": i, "kind": "level", "label": labels[i] + (" = after all three corrections (pre-registered)" if i == 3 else ""),
                "correction": c, **_ci(b, p, n).as_dict()}
         if c is not None:
             pp, pb, pn = vals[prev]
@@ -260,8 +260,8 @@ def waterfall(trades_by_lag: dict[int, pd.DataFrame], rs: Resampler, alive_col: 
         rows.append(row)
     honest = frozenset(CORRECTIONS)
     hp, hb, hn = vals[honest]
-    frag = ((TOP_K, "Fragility: honest without the top-5 trades"),
-            ("1pct", "Fragility: honest without the top 1% of trades")) if fragility else ()
+    frag = ((TOP_K, "Fragility: after all three corrections, without the top-5 trades"),
+            ("1pct", "Fragility: after all three corrections, without the top 1% of trades")) if fragility else ()
     for drop, label in frag:
         p, b, n = stat(trades_by_lag[1], rs, "ret_net", False, drop, alive_col)
         rows.append({"step": len(rows), "kind": "fragility", "label": label, "correction": None,
@@ -313,14 +313,34 @@ def fallback_headline(trades: pd.DataFrame) -> dict:
             "top5_share_of_total_pnl": float(r[:TOP_K].sum() / r.sum()) if r.sum() != 0 else np.nan}
 
 
-def haircut_table(grid: pd.DataFrame) -> pd.DataFrame:
-    """Discount for a survivors-only, cost-free, on-time backtest: honest (all, net, 1 h late) minus naive."""
-    g = grid[(grid.metric == "mean") & (grid.k_q == "q50") & (grid["drop"] == "0")]
-    naive = g[(g.universe == "survivors") & (~g.costs) & (g.lag_bars == 0)]
-    honest = g[(g.universe == "all") & (g.costs) & (g.lag_bars == 1)]
-    m = naive.merge(honest, on=["rule", "size_usd"], suffixes=("_naive", "_honest"))
-    m["haircut_pts"] = m["estimate_honest"] - m["estimate_naive"]
-    return m[["rule", "size_usd", "estimate_naive", "estimate_honest", "haircut_pts", "n_naive", "n_honest"]]
+VIEWS = (("gross_on_time", False, 0), ("after_corrections", True, 1))
+
+
+def win_rate_table(grid: pd.DataFrame) -> pd.DataFrame:
+    """R4 FIX 3 (replaces the mean-based haircut table): hit rate and median by rule and size, survivors vs all,
+    gross on time and after all three corrections (fees + impact + 1 h late), k q50, no trades dropped.
+    Gaps are survivors minus all within the same view, with their cluster-bootstrap CIs from the grid."""
+    g = grid[(grid.k_q == "q50") & (grid["drop"] == "0") & grid.metric.isin(["hit", "median"])]
+    rows = []
+    for (rule, size, metric), sub in g.groupby(["rule", "size_usd", "metric"]):
+        row = {"rule": rule, "size_usd": size, "metric": metric}
+        for view, costs, lag in VIEWS:
+            v = sub[(sub.costs == costs) & (sub.lag_bars == lag)]
+            for uni in ("survivors", "all", "gap"):
+                c = v[v.universe == uni]
+                if not len(c):
+                    continue
+                c = c.iloc[0]
+                key = f"{uni}_{view}"
+                row[key] = c.estimate if c.estimable else np.nan
+                if uni == "gap":
+                    row[f"{key}_ci_low"], row[f"{key}_ci_high"] = c.ci_low, c.ci_high
+                    row[f"{key}_flag"] = ("not estimable (n < 30)" if not c.estimable
+                                          else "indicative (n < 100)" if c.indicative else "")
+                else:
+                    row[f"n_{uni}"] = int(c.n)
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def sol_relative(trades: pd.DataFrame, sol: pd.DataFrame) -> pd.DataFrame:

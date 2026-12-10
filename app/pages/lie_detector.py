@@ -2,152 +2,137 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import (NAIVE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
-                        require, risk_note)
+from app.common import (AFTER_ALL, attribution, fmt_est, load_results, pct, pct_plain, posthoc_panel, provenance,
+                        relabel, require, risk_note)
 
 st.title("Backtest Lie Detector")
 st.markdown("#### How much of your Solana backtest is real?")
 
 data = load_results()
-if require(data, "waterfall", "grid", "shapley"):
-    wf, grid, shap = data["waterfall"], data["grid"], data["shapley"]
-    prim = wf[wf.variant == "primary"]
-    combos = sorted({(r, s) for r, s in zip(prim.rule, prim.size_usd)})
+if require(data, "waterfall", "grid", "shapley", "fourth_lie"):
+    wf, shap, fl = data["waterfall"], data["shapley"], data["fourth_lie"]
     hd = data.get("headline") or {}
-    hsize = float(hd.get("headline_size_usd", 500.0))
-    default = combos.index(("R4", hsize)) if ("R4", hsize) in combos else 0
+    lead = fl["lead_win_rates"]
+    surv, allg, alln = (lead[k]["estimate"] for k in ("survivors_gross_on_time", "all_gross_on_time",
+                                                      "all_after_corrections"))
+    n_all, n_surv = lead["all_after_corrections"]["n"], lead["survivors_gross_on_time"]["n"]
+    size = float(hd.get("headline_size_usd", 500.0))
 
-    left, right = st.columns([3, 1])
-    with right:
-        rule, size = st.selectbox("Strategy & trade size", combos, index=default,
-                                  format_func=lambda c: f"{c[0]} · ${c[1]:,.0f}")
-        st.markdown("**Switches**")
-        dead_on = st.toggle("Include dead pools", True)
-        costs_on = st.toggle("Fees & slippage", True)
-        late_on = st.toggle("1 h late execution", True)
-        frag = st.radio("Fragility check", ["none", "5", "1pct"],
-                        format_func={"none": "keep all trades", "5": "drop top-5 trades",
-                                     "1pct": "drop top 1% of trades"}.get)
-    w = prim[(prim.rule == rule) & (prim.size_usd == size)].sort_values("step")
-    lv = w[w.kind == "level"].reset_index(drop=True)
-    naive, honest = lv.iloc[0], lv.iloc[-1]
+    # ---------------------------------------------------------------- above the fold (R4 Q4)
+    st.markdown(f"### Alive-today pools: 1 trade in {round(1 / surv)} wins. All pools, real costs: "
+                f"1 in {round(1 / alln)}.")
+    bars = pd.DataFrame({
+        "label": ["Pools alive today", "All pools, before costs",
+                  "All pools, after costs and a 1-hour delay"],
+        "rate": [surv, allg, alln], "order": [0, 1, 2]})
+    base = alt.Chart(bars).encode(
+        y=alt.Y("label:N", sort=alt.SortField("order"), title=None, axis=alt.Axis(labelLimit=320)),
+        x=alt.X("rate:Q", title="Share of trades that made money", axis=alt.Axis(format="%"),
+                scale=alt.Scale(domain=[0, max(0.4, surv * 1.15)])))
+    chart = (base.mark_bar(color="#5b8def", size=34)
+             + base.mark_text(align="left", dx=6, color="#d7e3da", fontSize=15).encode(
+                 text=alt.Text("rate:Q", format=".1%")))
+    st.altair_chart(chart.properties(height=190), width="stretch")
+    gg, ga = lead["gap_gross_on_time"], lead["gap_after_corrections"]
+    st.markdown(
+        f"Share of trades that made money. Rule R4: buy 2 hours after launch, hold 30 days, ${size:,.0f}. "
+        f"Pools alive today: **{pct_plain(surv)}**. All pools, before costs: **{pct_plain(allg)}**. All pools, after "
+        f"fees, price impact and a 1-hour delay: **{pct_plain(alln)}**. n = {n_all:,} trades, {n_surv} in pools "
+        "alive today.")
+    st.caption(
+        f"95% CIs on the gaps (cluster bootstrap): alive today vs all, before costs "
+        f"{100 * gg['estimate']:+.1f} pp [{100 * gg['ci_low']:+.1f}, {100 * gg['ci_high']:+.1f}]; alive today vs all, "
+        f"both after costs and delay {100 * ga['estimate']:+.1f} pp [{100 * ga['ci_low']:+.1f}, "
+        f"{100 * ga['ci_high']:+.1f}]. Pre-registered secondary metric (§11.5). The pre-registered primary, the mean "
+        f"return, is shown below. It is dominated by {fl['artefact']['trades_above_100x_gross']} trades with "
+        "impossible prices and should not be read as a return.")
 
-    # headline sentence
-    if naive.estimable and honest.estimable and naive.estimate > 0:
-        left_share = honest.estimate / naive.estimate
-        sentence = (f"Of the naive **{pct(naive.estimate)}** per trade, **{pct_plain(max(left_share, 0))}** is left "
-                    f"after dead pools, costs and a 1 h delay: honest **{pct(honest.estimate)}**.")
-    elif naive.estimable and honest.estimable:
-        sentence = f"Naive backtest: **{pct(naive.estimate)}** per trade. Honest: **{pct(honest.estimate)}**."
-    else:
-        h = data.get("headline") or {}
-        sentence = (f"The survivors-only group is too small to estimate (n < 30). Instead: "
-                    f"**{pct_plain(h.get('share_stopped_before_exit'))}** of positions were in a pool that stopped "
-                    f"trading before the planned exit; removing the best 5 of {h.get('n', '?')} trades moves the mean "
-                    f"from **{pct(h.get('mean_all'))}** to **{pct(h.get('mean_without_top5'))}**.")
-    with left:
-        st.markdown(sentence)
-        ne = w["not_executable_share"].iloc[0] if "not_executable_share" in w else None
-        note = (f"Naive universe: **{NAIVE_LABELS.get(hd.get('naive_universe'), hd.get('naive_universe'))}** "
-                "(fixed order, prereg §12.3)")
-        if ne is not None and pd.notna(ne):
-            note += f" · **{pct_plain(ne)}** of entries larger than modelled pool depth were excluded (not executable)"
-        if hsize != 500.0 and size == hsize:
-            note += " · headline size is $100 because over half of $500 trades were not executable (prereg §12.9)"
-        st.caption(note)
+    mf = hd.get("megafilter_finding") or {}
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Stopped trading before exit", pct_plain(hd.get("share_stopped_before_exit")),
+              help=f"{pct_plain(hd.get('share_stopped_before_exit'))} of positions were in a pool that stopped "
+                   "trading before the planned exit (pre-registered fallback headline, §10.7; it applies because the "
+                   "mean survivor gap's interval covers zero).")
+    if mf:
+        c2.metric("Dead pools visible to a default query", pct_plain(mf["dead"]["share"]),
+                  help=f"{pct_plain(mf['alive']['share'])} of live ones. " + mf.get("text", ""))
+    c3.metric("Median trade, before costs", pct(lead["median_all_gross_on_time"]["estimate"], 0),
+              help=f"All pools, gross, on time (R4, ${size:,.0f}).")
+    m = data.get("run_meta") or {}
+    uni = data.get("universe_public")
+    cohort = f"{len(uni):,} pools, {int(uni['alive'].sum())} alive" if uni is not None else "?"
+    st.caption(f"n = {n_all:,} trades, {n_surv} alive · cohort {cohort} · pre-registered, run once, commit "
+               f"`{str(m.get('git_commit', '?'))[:7]}` · Data by CoinGecko API")
 
-        # waterfall: floating bars between consecutive levels; fragility bars hatched-look (dashed outline)
-        bars, prev = [], None
-        for _, r in w.iterrows():
-            if r.kind == "level" and prev is None:
-                bars.append({"label": r.label, "start": 0.0, "end": r.estimate, "kind": "naive",
-                             "lo": r.ci_low, "hi": r.ci_high})
-            elif r.kind == "level":
-                bars.append({"label": r.label, "start": prev, "end": r.estimate,
-                             "kind": "honest" if r.step == 3 else "correction",
-                             "lo": prev + r.whisker_min if pd.notna(r.whisker_min) else None,
-                             "hi": prev + r.whisker_max if pd.notna(r.whisker_max) else None})
-            else:
-                bars.append({"label": r.label.replace("Fragility: ", "Fragility · "), "start": honest.estimate,
-                             "end": r.estimate, "kind": "fragility", "lo": r.ci_low, "hi": r.ci_high})
-            if r.kind == "level":
-                prev = r.estimate
-        b = pd.DataFrame(bars)
-        b["order"] = range(len(b))
-        short = ["Naive", "+ dead|pools", "+ fees &|slippage", "+ 1 h late|= honest", "fragility:|− top-5",
-                 "fragility:|− top 1%"]
-        b["label"] = short[:len(b)]
-        colors = alt.Scale(domain=["naive", "correction", "honest", "fragility"],
-                           range=["#5b8def", "#e5484d", "#39d98a", "#8a8f98"])
-        base = alt.Chart(b).encode(x=alt.X("label:N", sort=alt.SortField("order"), title=None,
-                                           axis=alt.Axis(labelAngle=0, labelLimit=160, labelOverlap=False,
-                                                         labelExpr="split(datum.label, '|')")))
-        chart = (base.mark_bar(size=46).encode(
-                    y=alt.Y("start:Q", title="Mean net return per trade", axis=alt.Axis(format="%")), y2="end:Q",
-                    color=alt.Color("kind:N", scale=colors, legend=None),
-                    opacity=alt.condition(alt.datum.kind == "fragility", alt.value(0.35), alt.value(0.95)),
-                    strokeDash=alt.condition(alt.datum.kind == "fragility", alt.value([4, 3]), alt.value([0])),
-                    stroke=alt.value("#d7e3da"),
-                    tooltip=["label", alt.Tooltip("end:Q", format="+.1%", title="level")])
-                 + base.mark_rule(strokeWidth=2, color="#d7e3da").encode(y="lo:Q", y2="hi:Q")
-                 + alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(strokeDash=[3, 3], color="#8a8f98").encode(y="y:Q"))
-        st.altair_chart(chart.properties(height=380), width="stretch")
-        st.caption("Bars move from one level to the next. Whiskers on the red bars = range of that correction's "
-                   "effect over all 6 orders of applying the three corrections; on the blue/grey bars = 95% CI. "
-                   "Grey dashed bars are a fragility check (removing the best trades), not a correction.")
+    # ---------------------------------------------------------------- the fourth lie
+    st.divider()
+    st.subheader("The fourth lie: last-print exits")
+    a, ex = fl["artefact"], fl["exhibit_trade"]
+    st.markdown(
+        "Survivorship, costs and delay were the three planned corrections. The run found a fourth. A backtest that "
+        "marks a dead position at the last printed price can book a gain no one could take: after a pool is "
+        "drained, a trade of a few dollars can print a price thousands of times the last real one, and the exit "
+        f"sells at it. In R4 at ${size:,.0f}, **{a['trades_above_100x_gross']} trades** show a gross return above "
+        f"100×; **{a['of_which_dead_today']}** of them are in pools that are dead today.")
+    if ex:
+        try:
+            st.page_link("app/pages/trades.py", icon="🔎",
+                         label=f"Open the exhibit trade (pool {ex['pool_address'][:6]}…) in the Trade explorer")
+        except Exception:  # page run on its own (tests): no navigation registry
+            st.markdown(f"Exhibit trade: pool `{ex['pool_address']}`, pinned in the Trade explorer.")
 
-        tbl = w.assign(level=[fmt_est(r.estimate, r.ci_low, r.ci_high, r.estimable, indicative=r.indicative)
-                              for r in w.itertuples()],
-                       change=[fmt_est(r.delta_estimate, r.delta_ci_low, r.delta_ci_high,
-                                       bool(r.delta_estimable) if pd.notna(r.delta_estimable) else False)
-                               if r.step > 0 else "" for r in w.itertuples()],
-                       trades=w["n"])
-        st.dataframe(tbl[["label", "level", "change", "trades"]], hide_index=True, width="stretch")
-
-    # switch readout from the precomputed grid
-    lag = 1 if late_on else 0
-    cell = grid[(grid.rule == rule) & (grid.size_usd == size) & (grid.k_q == "q50") & (grid.lag_bars == lag)
-                & (grid.costs == costs_on) & (grid["drop"] == ("0" if frag == "none" else frag))
-                & (grid.universe == ("all" if dead_on else "survivors")) & (grid.metric == "mean")]
-    with right:
-        if len(cell):
-            c = cell.iloc[0]
-            st.metric("Mean net return / trade", pct(c.estimate) if c.estimable else "not estimable",
-                      help="95% CI: " + fmt_est(c.estimate, c.ci_low, c.ci_high, c.estimable, indicative=c.indicative))
-            st.caption(f"n = {int(c.n)} trades · CI {fmt_est(c.estimate, c.ci_low, c.ci_high, c.estimable)}")
-
-    st.subheader("Who took the edge? (Shapley shares)")
-    s = shap[(shap.rule == rule) & (shap.size_usd == size) & (shap.variant == "primary")]
+    # ---------------------------------------------------------------- the mean, exactly as pre-registered
+    st.subheader("The mean, exactly as pre-registered")
+    st.warning("This is what the pre-registered rule produces, shown in full and unchanged on a log axis. It is not "
+               "a return anyone could have earned: the last-print exits above dominate it.")
+    prim = wf[(wf.variant == "primary") & (wf.rule == "R4") & (wf.size_usd == size)].sort_values("step")
+    lv = prim[prim.kind == "level"].reset_index(drop=True)
+    short = ["Naive (alive today, no costs, on time)", "+ dead pools", "+ fees & slippage",
+             "+ 1 h late = " + AFTER_ALL]
+    wdf = pd.DataFrame({"label": short[:len(lv)], "order": range(len(lv)), "level": lv.estimate,
+                        "lo": lv.ci_low, "hi": lv.ci_high})
+    wdf["text"] = wdf.level.map(lambda v: pct(v, 0))
+    wb = alt.Chart(wdf).encode(y=alt.Y("label:N", sort=alt.SortField("order"), title=None,
+                                       axis=alt.Axis(labelLimit=420)))
+    wchart = (wb.mark_bar(color="#8a8f98").encode(
+                  x=alt.X("level:Q", title="Mean return per trade (symmetric log axis)",
+                          scale=alt.Scale(type="symlog"), axis=alt.Axis(format="%")))
+              + wb.mark_rule(color="#d7e3da").encode(x="lo:Q", x2="hi:Q")
+              + wb.mark_text(align="left", dx=8, dy=-10, color="#d7e3da").encode(x="level:Q", text="text:N"))
+    st.altair_chart(wchart.properties(height=230), width="stretch")
+    tbl = prim.assign(label=prim.label.map(relabel),
+                      level=[fmt_est(r.estimate, r.ci_low, r.ci_high, r.estimable, indicative=r.indicative)
+                             for r in prim.itertuples()],
+                      change=[fmt_est(r.delta_estimate, r.delta_ci_low, r.delta_ci_high,
+                                      bool(r.delta_estimable) if pd.notna(r.delta_estimable) else False)
+                              if r.step > 0 else "" for r in prim.itertuples()],
+                      orders=[f"{pct(r.whisker_min)} … {pct(r.whisker_max)}" if pd.notna(r.whisker_min) else ""
+                              for r in prim.itertuples()])
+    st.dataframe(tbl[["label", "level", "change", "orders", "n"]].rename(
+        columns={"orders": "range over the 6 orders", "n": "trades"}), hide_index=True, width="stretch")
+    s = shap[(shap.rule == "R4") & (shap.size_usd == size) & (shap.variant == "primary")]
+    st.markdown("**Shapley shares** (average effect of each correction over the 6 orders)")
     st.dataframe(pd.DataFrame({
         "Correction": s["label"],
-        "Average effect over the 6 orders [95% CI]": [fmt_est(r.shapley_estimate, r.shapley_ci_low, r.shapley_ci_high,
-                                                             r.shapley_estimable) for r in s.itertuples()],
+        "Average effect [95% CI]": [fmt_est(r.shapley_estimate, r.shapley_ci_low, r.shapley_ci_high,
+                                            r.shapley_estimable) for r in s.itertuples()],
         "Range over orders": [f"{pct(r.whisker_min)} … {pct(r.whisker_max)}" for r in s.itertuples()]}),
         hide_index=True, width="stretch")
+    br = data.get("bracket")
+    if br is not None:
+        b = br[(br.rule == "R4") & (br.size_usd == size)].set_index("bound")
+        if "net_dead_minus_100" in b.index:
+            r = b.loc["net_dead_minus_100"]
+            st.markdown(f"**If a dead pool is a total loss** (pre-registered outer bound, §11.4), the average trade "
+                        f"returns **{pct(r.estimate)}** [{pct(r.ci_low)}, {pct(r.ci_high)}].")
+    frag = prim[(prim.kind == "fragility") & prim.label.str.contains("1%")]
+    if len(frag):
+        r = frag.iloc[0]
+        st.markdown(f"**Without the top 1% of trades** (fragility check, §11.3): {pct(r.estimate)} "
+                    f"[{pct(r.ci_low)}, {pct(r.ci_high)}].")
+    st.caption((hd.get("statements") or {}).get("run_once", ""))
 
-    st.subheader("Survivors vs everyone: mean and median")
-    g = grid[(grid.rule == rule) & (grid.size_usd == size) & (grid.k_q == "q50") & (grid.universe == "gap")
-             & (grid["drop"] == "0") & grid.metric.isin(["mean", "median"])]
-    rows = []
-    for (costs, lag), sub in g.groupby(["costs", "lag_bars"]):
-        if (costs, lag) not in ((False, 0), (True, 1)):
-            continue
-        r = {m: sub[sub.metric == m].iloc[0] for m in ("mean", "median") if (sub.metric == m).any()}
-        rows.append({"view": "gross, on time" if not costs else "net, 1 h late",
-                     **{f"{m} gap [95% CI]": fmt_est(x.estimate, x.ci_low, x.ci_high, x.estimable,
-                                                    indicative=x.indicative) for m, x in r.items()}})
-    if rows:
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-
-    uni = data.get("universe_public")
-    if uni is not None:
-        c1, c2, c3 = st.columns(3)
-        c1.metric("Pools in cohort", f"{len(uni):,}")
-        c2.metric("Dead at snapshot", pct_plain(1 - uni["alive"].mean()), help=hd.get("d1_tooltip"))
-        if hd.get("naive_universe_share") is not None:
-            c3.metric("Visible to a default megafilter pull", pct_plain(hd["naive_universe_share"]))
-        if (hd.get("megafilter_finding") or {}).get("text"):
-            st.caption(hd["megafilter_finding"]["text"])
+    posthoc_panel(data)
     provenance(data)
 
 attribution()

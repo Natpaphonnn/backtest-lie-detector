@@ -50,8 +50,8 @@ def risk_note() -> None:
 
 PARQUETS = ("grid", "waterfall", "shapley", "bracket", "trades_public", "universe_public", "survivor_gap_v1")
 JSONS = ("calibration_age", "run_meta", "headline", "probe_megafilter", "probe_completeness", "sol_reference",
-         "sampling_summary")
-CSVS = ("haircut", "cohort", "sampling_log_summary", "executability", "d1_sensitivity", "activity_terciles")
+         "sampling_summary", "fourth_lie", "headline_posthoc")
+CSVS = ("win_rate_table", "cohort", "sampling_log_summary", "executability", "d1_sensitivity", "activity_terciles")
 NAIVE_LABELS = {"alive": "alive today (D1)", "in_megafilter": "returned by megafilter today",
                 "alive_t90": "alive 90 days after launch", None: "none (fallback headline)"}
 
@@ -100,8 +100,36 @@ def require(data: dict, *names: str) -> bool:
 
 
 def pct(x: float, digits: int = 1) -> str:
-    return "—" if x is None or pd.isna(x) else f"{x * 100:+.{digits}f}%"
+    return "—" if x is None or pd.isna(x) else f"{x * 100:+,.{digits}f}%"
 
 
 def pct_plain(x: float, digits: int = 1) -> str:
     return "—" if x is None or pd.isna(x) else f"{x * 100:.{digits}f}%"
+
+
+# R4 / D3: the number formerly labelled "honest"
+AFTER_ALL = "after all three corrections (pre-registered)"
+
+
+def relabel(label: str) -> str:
+    """Display label for waterfall rows written before the D3 rename (committed results keep their strings)."""
+    return (str(label).replace(" = honest", " = " + AFTER_ALL)
+            .replace("Fragility: honest without", "Fragility: after all three corrections, without"))
+
+
+def view_label(view: str) -> str:
+    return {"honest": AFTER_ALL, "gross_on_time": "gross, on time"}.get(view, view)
+
+
+def posthoc_panel(data: dict) -> None:
+    """Post-hoc tradable-print exit (prereg D3), only if it was run; always badged, never replaces a number."""
+    ph = data.get("headline_posthoc")
+    if not ph:
+        return
+    st.subheader("Post-hoc: tradable-print exit")
+    st.markdown(":orange-badge[post-hoc, 10 Dec] " + ph.get("wording", ""))
+    rows = ph.get("rows") or []
+    if rows:
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    if ph.get("note"):
+        st.caption(ph["note"])

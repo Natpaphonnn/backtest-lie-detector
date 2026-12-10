@@ -34,7 +34,8 @@ Pre-registered and run once on a sample of 22,612 Solana pools launched in Q2 20
 - **Check your backtest** (a tool, not part of the pre-registered study). Paste up to 50 Solana pool addresses or
   upload a CSV (`pool_address`, `entry_time`, `exit_time`, `size_usd`) and it flags hours where the data shows
   too little trading for the trade as entered: pools dead today (D1), no trade at entry, exits in an hour that
-  traded less than the trade size (the D3 rule), pools that stopped before the exit, and ~$0 modelled fills.
+  traded less than the trade size (the study's post-hoc D3 rule), pools that stopped before the exit, and ~$0
+  modelled fills.
   It opens on a precomputed demo of 10 cohort pools. A check costs at most 3 calls per pool plus 1, capped at
   160 per check, 600 per session and 5,000 per day for the whole app.
 
@@ -53,7 +54,7 @@ Headline results (R4: buy 2 h after launch, hold 30 days, $500; pre-registered, 
 | Trades too large for the modelled pool depth at $500 | 9.1% |
 
 The pre-registered primary metric was the mean return. It is dominated by the last-print exits above, so it is
-shown in the app in full but not quoted here as a return (prereg D3, written after the results were seen).
+shown in the app in full but not quoted here as a return (post-hoc entry D3 in the pre-registration log, written after the results were seen).
 
 **Post-hoc, not pre-registered (D3, tag `posthoc-v1`, run once).** If an exit only counts on a candle where at
 least $500 traded, 91.5% of positions can never be sold, and the share of trades that made
@@ -78,7 +79,7 @@ A survivorship-free backtester is one of the organisers' example ideas. This ent
 3. **Uncertainty shown, not hidden.** Paired, stratified cluster-bootstrap CIs (2,000 resamples); anything with
    fewer than 30 survivors says "not estimable" with the reason; gaps under 100 are labelled "indicative".
 4. **Click-through fills.** Every trade opens to the arithmetic behind its entry and exit.
-5. **One deviation written after the results, in the open.** Prereg §9 D3 records the last-print artefact, the
+5. **One deviation written after the results, in the open.** The post-hoc entry §9 D3 in the pre-registration log records the last-print artefact, the
    headline switch to the pre-registered fallback and secondary metric, and the single post-hoc rule.
 6. **A win-rate table** to compare with your own survivor-only backtest, plus the cohort as a CSV.
 

@@ -408,9 +408,9 @@ def test_case7_page_without_key_makes_no_call(use_results):
     at = AppTest.from_file("../app/pages/check.py", default_timeout=30).run()
     assert not at.exception and any("Demo: 10 pools" in s.value for s in at.subheader)
     demo = at.dataframe[0].value                                 # the demo table renders, short ids, all columns
-    assert list(demo.columns) == ["LINE", "POOL", "FLAG", "ALSO FLAGGED", "EXIT-HOUR $", "EXIT ÷ TRADABLE",
+    assert list(demo.columns) == ["LINE", "POOL", "FLAG", "ALSO FLAGGED", "EXIT-HOUR $", "EXIT PRICE ÷ LAST TRADABLE",
                                   "MODELLED FILL $"]
-    assert demo["POOL"].iloc[0] == "4zt9…PQFk" and demo["EXIT ÷ TRADABLE"].iloc[0] == "10,063,707×"
+    assert demo["POOL"].iloc[0] == "4zt9…PQFk" and demo["EXIT PRICE ÷ LAST TRADABLE"].iloc[0] == "10,063,707×"
     assert any(EXHIBIT in t.value and "$2.60" in t.value for t in at.text)  # full address + reason in the WHY line
     at.text_area(key="check_paste").input(f"{SOL_USDC}\n{EXHIBIT}\n").run()
     at.button[0].click().run()                                   # use_results fails the test on any API call
@@ -535,13 +535,70 @@ def test_d3_rule_is_the_studys():
     assert list(is_tradable_candle(np.array([1.0, 600.0]), 500.0)) == [False, True]
 
 
-def test_thin_entry_and_concentrated_liquidity_note():
+def test_thin_entry_shows_no_value_derived_from_the_entry_price():
+    """FABLE R7 #3: after THIN ENTRY / NO TRADE AT ENTRY no position value, modelled fill or ~$0 flag (all would come
+    from the entry price), and the WHY says why."""
     c = NOW - pd.Timedelta(days=10)
-    p = FakePool(addr(1, "T"), c, lambda t: 100.0, reserve=50_000, dex="raydium-clmm")
+    e = c.floor("h") + pd.Timedelta(days=2)
+    eh = int(e.timestamp())
+    p = FakePool(addr(1, "T"), c, lambda t: 10.0 if t == eh else 5000.0, reserve=50_000)
+    p.price = lambda t: 1e-7 if t == eh else 1.0           # a $10 print at a price far from the rest
+    src, _ = live([p])
+    x = ck.run_check([ck.Row(1, p.address, e, e + pd.Timedelta(days=1), 500.0)], {}, src, CM(), now=NOW).results[0]
+    assert ck.THIN_ENTRY in x["flags"] and ck.ZERO_FILL not in x["flags"]
+    assert x["modelled_fill_usd"] is None and x["modelled_fill_pct"] is None and x["entry_impact"] is None
+    assert "No position value or modelled exit fill is shown" in x["why"] and "position's $" not in x["why"]
+
+
+def test_concentrated_liquidity_note():
+    c = NOW - pd.Timedelta(days=10)
+    p = FakePool(addr(2, "T"), c, lambda t: 5000.0, reserve=50_000, dex="raydium-clmm")
     e = c.floor("h") + pd.Timedelta(days=2)
     src, _ = live([p])
     x = ck.run_check([ck.Row(1, p.address, e, e + pd.Timedelta(days=1), 500.0)], {}, src, CM(), now=NOW).results[0]
-    assert ck.THIN_ENTRY in x["flags"] and "impact likely overstated" in x["why"]
+    assert x["primary"] == ck.NO_FLAG and "impact likely overstated" in x["why"]
+
+
+def test_odd_data_gives_not_checked_never_an_error(monkeypatch):
+    """FABLE R7 #6: an exception while evaluating one pool marks that row NOT CHECKED; the others still run."""
+    pools = [FakePool(addr(i, "O"), NOW - pd.Timedelta(days=60), lambda t: 2000.0) for i in range(3)]
+    rows = [ck.Row(i + 1, p.address, NOW - pd.Timedelta(days=20), NOW - pd.Timedelta(days=10), 500.0)
+            for i, p in enumerate(pools)]
+    real = ck.evaluate
+
+    def flaky(row, *a, **k):
+        if row.pool == pools[1].address:
+            raise ZeroDivisionError("odd candle")
+        return real(row, *a, **k)
+
+    monkeypatch.setattr(ck, "evaluate", flaky)
+    src, _ = live(pools)
+    x = by_pool(ck.run_check(rows, {}, src, CM(), now=NOW))
+    assert x[pools[1].address]["primary"] == ck.NOT_CHECKED
+    assert "could not be read (ZeroDivisionError)" in x[pools[1].address]["why"]
+    assert x[pools[0].address]["primary"] == x[pools[2].address]["primary"] == ck.NO_FLAG
+
+
+def test_odd_csv_row_is_rejected_not_raised(monkeypatch):
+    real = ck.parse_time
+
+    def flaky(s):
+        if s == "boom":
+            raise OverflowError("odd")
+        return real(s)
+
+    monkeypatch.setattr(ck, "parse_time", flaky)
+    csv = f"pool_address,entry_time\n{EXHIBIT},boom\n{SOL_USDC},\n".encode()
+    rows, rej, err = ck.parse_csv(csv, now=NOW)
+    assert err is None and [r.pool for r in rows] == [SOL_USDC]
+    assert rej[0].line == 2 and rej[0].reason == "row could not be read (OverflowError)"
+
+
+def test_page_says_nothing_is_stored_and_sits_second_in_the_sidebar(use_results):
+    at = AppTest.from_file("../app/pages/check.py", default_timeout=30).run()
+    assert any(c.value == "Nothing is stored." for c in at.caption)
+    pages = re.findall(r'st\.Page\("app/pages/(\w+)\.py"', (ROOT / "streamlit_app.py").read_text())
+    assert pages[:2] == ["lie_detector", "check"]
 
 
 def test_survivorship_note_needs_young_pools_and_times():
@@ -569,3 +626,7 @@ def test_demo_json_is_derived_and_complete():
     assert "ohlcv" not in text.lower()                                          # derived numbers only, no candles
     s = demo["summary"]
     assert s["untradable"] == sum(ck.UNTRADABLE in r["flags"] for r in demo["results"])
+    assert "prereg D3" not in text and "post-hoc D3 rule" in text
+    for r in demo["results"]:
+        if ck.THIN_ENTRY in r["flags"] or ck.NO_TRADE_AT_ENTRY in r["flags"]:
+            assert r["modelled_fill_usd"] is None and "position's $" not in r["why"]

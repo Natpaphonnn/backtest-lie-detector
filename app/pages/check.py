@@ -8,7 +8,7 @@ import streamlit as st
 
 from app.common import LIVE_PAUSED, attribution, live_budget, load_results, results_fingerprint, risk_note
 from graveyard import config
-from graveyard.checker import (CALLS_PER_SESSION, LEGEND, MAX_ROWS, MAX_UPLOAD_BYTES, SIZE_DEFAULT, SIZE_MAX,
+from graveyard.checker import (CALLS_PER_SESSION, LEGEND, MAX_ROWS, MAX_UPLOAD_BYTES, NO_FLAG, SIZE_DEFAULT, SIZE_MAX,
                                SIZE_MIN, CallMeter, CheckClient, LiveSource, cohort_lookup, fmt_ratio, parse_csv,
                                parse_paste, report, run_check, summary)
 from graveyard.costs import CostModel
@@ -17,10 +17,11 @@ from graveyard.report import cost_model
 DEMO_FILE = Path(__file__).resolve().parent.parent / "check_demo.json"
 LIVE_OFF = "Live checks are off: no CoinGecko API key is configured for this app."
 TABLE_COLS = {"line": "LINE", "pool_short": "POOL", "primary": "FLAG", "also": "ALSO FLAGGED",
-              "exit_vol_1h": "EXIT-HOUR $", "exit_ratio_txt": "EXIT ÷ TRADABLE",
+              "exit_vol_1h": "EXIT-HOUR $", "exit_ratio_txt": "EXIT PRICE ÷ LAST TRADABLE",
               "modelled_fill_usd": "MODELLED FILL $"}
-WIDTHS = {"LINE": 44, "POOL": 100, "FLAG": 186, "ALSO FLAGGED": 384, "EXIT-HOUR $": 104, "EXIT ÷ TRADABLE": 124,
-          "MODELLED FILL $": 116}  # fits 1440 px; full pool, status, entry hour and the reason go in the WHY line
+WIDTHS = {"LINE": 40, "POOL": 96, "FLAG": 178, "ALSO FLAGGED": 318, "EXIT-HOUR $": 100,
+          "EXIT PRICE ÷ LAST TRADABLE": 212, "MODELLED FILL $": 128}
+# widths fit 1440 px; the full pool, status, entry hour, all flags and the reason go in the WHY line
 # parse_csv rejects files over MAX_UPLOAD_BYTES. The widget can only state whole MB, so its hint is replaced with the
 # real limit: the one place the limit is shown.
 MAX_UPLOAD_KB = MAX_UPLOAD_BYTES // 1000
@@ -35,8 +36,8 @@ def short(a: str) -> str:
 st.title("Check your backtest")
 st.caption("TOOL · not part of the pre-registered study")
 st.markdown("Paste Solana pool addresses, or upload a CSV of trades, and the tool flags hours where the data shows "
-            "too little trading for the trade as entered. It uses the study's rules: alive (D1), tradable hour (D3) "
-            "and the same depth model.")
+            "too little trading for the trade as entered. It uses the study's alive rule, its post-hoc tradable-hour "
+            "rule and the same depth model.")
 
 
 @st.cache_data(show_spinner=False)
@@ -62,8 +63,9 @@ def show_results(results: list[dict], summ: dict, key: str, your: bool = True) -
     if summ.get("exits"):
         st.markdown(f"**{summ['untradable']} of {'your ' if your else ''}{summ['exits']} exits fall in an hour where "
                     f"less than {'your trade size' if your else '$500'} traded.**")
-        st.markdown(f"{summ['zero_fill']} exits would fill at about $0 under our depth model (modelled). A row shows "
-                    "its first flag under FLAG and the rest under ALSO FLAGGED.")
+        z = summ["zero_fill"]
+        st.markdown(f"{z} exit{'' if z == 1 else 's'} would fill at about $0 under our depth model (modelled). "
+                    "A row shows its first flag under FLAG and the rest under ALSO FLAGGED.")
     if summ.get("n"):
         st.markdown(f"{summ['dead']} of {summ['n']} pools are dead today (the study's alive rule).")
     if summ.get("survivor_note"):
@@ -76,16 +78,20 @@ def show_results(results: list[dict], summ: dict, key: str, your: bool = True) -
     df["exit_ratio_txt"] = df["exit_ratio"].map(lambda r: "—" if pd.isna(r) else fmt_ratio(r))
     view = df[list(TABLE_COLS)].rename(columns=TABLE_COLS)
     cfg = {c: st.column_config.Column(width=w) for c, w in WIDTHS.items()}
+    # Money as text: Streamlit 1.68 shows an empty number cell as "None" (a Styler's na_rep is ignored), and "—" is
+    # wanted. These two columns then sort as text; the rest sort as before.
     for c in ("EXIT-HOUR $", "MODELLED FILL $"):
-        cfg[c] = st.column_config.NumberColumn(format="dollar", width=WIDTHS[c])
+        view[c] = view[c].map(lambda v: "—" if pd.isna(v) else f"${v:,.2f}")
+        cfg[c] = st.column_config.TextColumn(width=WIDTHS[c], alignment="right")
     ev = st.dataframe(view, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
                       key=f"tbl_{key}", column_config=cfg)
     sel = (ev.selection.rows if ev is not None and hasattr(ev, "selection") else []) or []
     x = df.iloc[sel[0] if sel else 0]
     st.caption("Why (select a row to read its flags):")
     ev_txt = "" if pd.isna(x.get("entry_vol_1h")) else f" · entry hour traded ${x['entry_vol_1h']:,.2f}"
+    flags = ", ".join(x["flags"]) if len(x["flags"]) else NO_FLAG
     st.text(f"{x['pool']}\n{x.get('status', 'unknown')} today · last trade {x.get('last_trade', '—')} · in today's "
-            f"live search: {x.get('in_live_search', 'not checked')}{ev_txt}\n{x['why']}")
+            f"live search: {x.get('in_live_search', 'not checked')}{ev_txt}\nFlags: {flags}\n{x['why']}")
     with st.expander("What the flags mean"):
         st.dataframe(pd.DataFrame({"FLAG": list(LEGEND), "MEANING": list(LEGEND.values())}), hide_index=True,
                      width="stretch")
@@ -99,6 +105,7 @@ upload = c2.file_uploader("…or a CSV: pool_address, entry_time, exit_time, siz
 st.html(UPLOAD_HINT_CSS)
 size = c2.number_input("Trade size for pasted addresses (USD)", SIZE_MIN, SIZE_MAX, SIZE_DEFAULT, step=100.0)
 go = st.button("Check", type="primary")
+st.caption("Nothing is stored.")
 
 if go and (pasted.strip() or upload is not None):
     if upload is not None:
@@ -158,7 +165,8 @@ st.divider()
 demo = _demo(DEMO_FILE.stat().st_mtime_ns)
 st.subheader("Demo: 10 pools from our 2025 sample")
 st.caption("Entry and exit times from the published R4 trades ($500 buy, 1 h late); the exhibit pool exits in its "
-           "print hour. Precomputed from the study's candles, no API call.")
+           "print hour. Precomputed from the study's candles, no API call. These 10 pools were chosen to show each "
+           "flag, not sampled at random; the study's rate is in the main pages.")
 show_results(demo["results"], demo["summary"], "demo", your=False)
 
 attribution()

@@ -3,7 +3,8 @@ section C). It reads a trader's list of Solana pools (and optional entry / exit 
 shows too little trading for the trade as entered. It reuses the study's code and never writes results:
 
 - alive today: `universe.label_alive_vol` (prereg D1: >= $1k volume in 30 days and >= $1k reserve);
-- untradable exit price: `posthoc.is_tradable_candle` (prereg D3: a candle is tradable if its USD volume is at least
+- untradable exit price: `posthoc.is_tradable_candle` (the study's post-hoc D3 rule, written after its results: a
+  candle is tradable if its USD volume is at least
   the trade size);
 - modelled fills: the pre-registered depth model (`costs`, k by pool-age bucket, `engine._v24_before`), only inside
   its calibrated range (pool age <= 888 h, prereg §13.1).
@@ -50,8 +51,8 @@ LEGEND = {
     NO_TRADE_AT_ENTRY: "Nothing traded in the entry hour or the hour after it.",
     THIN_ENTRY: "Less than your trade size traded in the entry hour.",
     STOPPED: "The pool's last trade came before the exit hour.",
-    UNTRADABLE: "Less than your trade size traded in the exit hour (prereg D3 rule), so its price is not one you "
-                "could have sold at.",
+    UNTRADABLE: "Less than your trade size traded in the exit hour (the study's post-hoc D3 rule), so its price is "
+                "not one you could have sold at.",
     ZERO_FILL: "Under the study's depth model, selling returns less than 1% of the position's value (modelled).",
     NOT_A_POOL: "CoinGecko has no Solana pool at this address.",
     NOT_CHECKED: "Not checked this time (limit, timeout or live checks off); run again to continue.",
@@ -135,6 +136,40 @@ def parse_time(s: str) -> pd.Timestamp | None:
     return t
 
 
+def _csv_row(line: int, rec, columns, get, now: pd.Timestamp) -> Row | Rejected:
+    """One CSV row: a Row to check or a Rejected with its reason."""
+    raw = {str(c): rec[c] for c in columns}
+    cell = get(rec, "pool_address")
+    addrs, evm = extract(cell)
+    text = _show(", ".join(f"{k}={v}" for k, v in raw.items()))
+    if evm and not addrs:
+        return Rejected(line, text, "EVM address: Solana pools only")
+    if not addrs:
+        return Rejected(line, text, "pool_address is not a Solana address")
+    try:
+        entry = parse_time(get(rec, "entry_time"))
+    except ValueError:
+        return Rejected(line, text, "entry_time not understood (use ISO 8601 or unix seconds, UTC)")
+    try:
+        exit_ = parse_time(get(rec, "exit_time"))
+    except ValueError:
+        return Rejected(line, text, "exit_time not understood (use ISO 8601 or unix seconds, UTC)")
+    if entry is not None and entry > now:
+        return Rejected(line, text, "entry_time is in the future")
+    if exit_ is not None and exit_ > now:
+        return Rejected(line, text, "exit_time is in the future")
+    if entry is not None and exit_ is not None and exit_ <= entry:
+        return Rejected(line, text, "exit before entry")
+    s = get(rec, "size_usd")
+    try:
+        size = float(s.replace(",", "").replace("$", "")) if s else SIZE_DEFAULT
+    except ValueError:
+        size = float("nan")
+    if not SIZE_MIN <= size <= SIZE_MAX:
+        return Rejected(line, text, "size_usd must be between 10 and 100,000")
+    return Row(line, addrs[0], entry, exit_, size, raw)
+
+
 def parse_csv(data: bytes, now: pd.Timestamp | None = None) -> tuple[list[Row], list[Rejected], str | None]:
     """Rows, rejected rows, and a file-level error (None if the file could be read)."""
     if len(data) > MAX_UPLOAD_BYTES:
@@ -152,44 +187,12 @@ def parse_csv(data: bytes, now: pd.Timestamp | None = None) -> tuple[list[Row], 
     rows, rej = [], []
     for idx, rec in df.iterrows():
         line = int(idx) + 2  # header is line 1
-        raw = {str(c): rec[c] for c in df.columns}
-        cell = get(rec, "pool_address")
-        addrs, evm = extract(cell)
-        text = _show(", ".join(f"{k}={v}" for k, v in raw.items()))
-        if evm and not addrs:
-            rej.append(Rejected(line, text, "EVM address: Solana pools only"))
-            continue
-        if not addrs:
-            rej.append(Rejected(line, text, "pool_address is not a Solana address"))
-            continue
         try:
-            entry = parse_time(get(rec, "entry_time"))
-        except ValueError:
-            rej.append(Rejected(line, text, "entry_time not understood (use ISO 8601 or unix seconds, UTC)"))
-            continue
-        try:
-            exit_ = parse_time(get(rec, "exit_time"))
-        except ValueError:
-            rej.append(Rejected(line, text, "exit_time not understood (use ISO 8601 or unix seconds, UTC)"))
-            continue
-        if entry is not None and entry > now:
-            rej.append(Rejected(line, text, "entry_time is in the future"))
-            continue
-        if exit_ is not None and exit_ > now:
-            rej.append(Rejected(line, text, "exit_time is in the future"))
-            continue
-        if entry is not None and exit_ is not None and exit_ <= entry:
-            rej.append(Rejected(line, text, "exit before entry"))
-            continue
-        s = get(rec, "size_usd")
-        try:
-            size = float(s.replace(",", "").replace("$", "")) if s else SIZE_DEFAULT
-        except ValueError:
-            size = float("nan")
-        if not SIZE_MIN <= size <= SIZE_MAX:
-            rej.append(Rejected(line, text, "size_usd must be between 10 and 100,000"))
-            continue
-        rows.append(Row(line, addrs[0], entry, exit_, size, raw))
+            r = _csv_row(line, rec, df.columns, get, now)
+        except Exception as e:  # one odd row is listed, never a crash
+            r = Rejected(line, _show(" ".join(str(v) for v in rec.values)),
+                         f"row could not be read ({type(e).__name__})")
+        (rej if isinstance(r, Rejected) else rows).append(r)
     rows, rej = finalize(rows, rej)
     return rows, rej, None
 
@@ -365,6 +368,7 @@ def evaluate(row: Row, meta: dict, status: dict, h_entry: pd.DataFrame | None, h
         why.append("Dead today: under $1k traded in the last 30 days or under $1k in reserves.")
     fee = meta.get("pool_fee_pct")
     tokens = None
+    entry_unsupported = False
 
     def model_note(age_h: float) -> str | None:
         if age_h > MODEL_MAX_AGE_H:
@@ -385,7 +389,11 @@ def evaluate(row: Row, meta: dict, status: dict, h_entry: pd.DataFrame | None, h
         elif not is_tradable_candle(v0, size):
             flags.append(THIN_ENTRY)
             why.append(f"Only ${v0:,.2f} traded in the entry hour, less than the ${size:,.0f} trade.")
-        if len(c) and created_s is not None:
+        entry_unsupported = NO_TRADE_AT_ENTRY in flags or THIN_ENTRY in flags
+        if entry_unsupported:
+            why.append("No position value or modelled exit fill is shown: they would come from the entry price, and "
+                       "that hour traded less than your trade size, so the data does not support that price.")
+        elif len(c) and created_s is not None:
             ts, o, _, cl, vc = _arrays(c)
             age = (eh - created_s) / H
             note = model_note(age)
@@ -425,14 +433,15 @@ def evaluate(row: Row, meta: dict, status: dict, h_entry: pd.DataFrame | None, h
             if len(at) and len(prior):
                 ratio = float(at.close.iloc[0]) / float(prior.close.iloc[-1])
                 out["exit_ratio"] = ratio
-                why.append(f"The exit hour traded ${vx:,.2f}, less than the ${size:,.0f} position (prereg D3 rule). "
-                           f"Its close is {fmt_ratio(ratio)} the close of the last hour that traded at least "
-                           f"${size:,.0f}.")
+                why.append(f"The exit hour traded ${vx:,.2f}, less than the ${size:,.0f} position (the study's "
+                           f"post-hoc D3 rule). Its close is {fmt_ratio(ratio)} the close of the last hour that traded "
+                           f"at least ${size:,.0f}.")
             else:
-                why.append(f"The exit hour traded ${vx:,.2f}, less than the ${size:,.0f} position (prereg D3 rule).")
+                why.append(f"The exit hour traded ${vx:,.2f}, less than the ${size:,.0f} position (the study's "
+                           "post-hoc D3 rule).")
         # modelled sale at the exit candle's price (the price a candle backtest would use)
         px_row = at if len(at) else before.tail(1)
-        if len(px_row) and created_s is not None:
+        if len(px_row) and created_s is not None and not entry_unsupported:
             ts, _, _, _, vc = _arrays(c)
             age = (xh - created_s) / H
             note = model_note(age)
@@ -597,7 +606,11 @@ def run_check(rows: list[Row], cohort: dict[str, dict], source: Source | None, c
                 results[r.line, r.pool] = not_checked(r, "CoinGecko did not answer in time; run again to continue.",
                                                       meta, status or {})
             continue
-        results[r.line, r.pool] = done[row_key(r)] = evaluate(r, meta, status, h_in, h_out, cm)
+        try:
+            results[r.line, r.pool] = done[row_key(r)] = evaluate(r, meta, status, h_in, h_out, cm)
+        except Exception as e:  # odd data for one pool must never take the page down
+            results[r.line, r.pool] = not_checked(r, f"Not checked: this pool's data could not be read "
+                                                     f"({type(e).__name__}).", meta, status or {})
 
     order = {(r.line, r.pool): i for i, r in enumerate(rows)}
     res = [results[k] for k in sorted(results, key=order.get)]

@@ -26,7 +26,7 @@ from .costs import CostModel, buy_impact, execute_buy, execute_sell, sell_procee
 from .engine import H, _arrays, _v24_before
 from .fetch import OHLCV_COLS, parse_pool
 from .posthoc import is_tradable_candle
-from .universe import DATA_DAYS_AFTER_LAUNCH, label_alive_vol
+from .universe import ALIVE_MIN_VOL30_USD, DATA_DAYS_AFTER_LAUNCH, label_alive_vol
 
 # ---------------------------------------------------------------- limits (FABLE R6 §C)
 MAX_ROWS = 50
@@ -52,9 +52,9 @@ LEGEND = {
     DEAD_NOW: "Under $1k traded in the last 30 days or under $1k in reserves today (the study's alive rule).",
     NO_TRADE_AT_ENTRY: "Nothing traded in the entry hour or the hour after it.",
     THIN_ENTRY: "Less than your trade size traded in the entry hour.",
-    STOPPED: "The pool's last trade came before the exit hour.",
-    UNTRADABLE: "Less than your trade size traded in the exit hour (the study's post-hoc D3 rule), so its price is "
-                "not one you could have sold at.",
+    STOPPED: "No trade in the exit hour or the hour after, and no later trading day on record.",
+    UNTRADABLE: "Less than your trade size traded in the exit hour (the study's post-hoc D3 rule), so that hour's "
+                "price is not evidence you could have sold your size.",
     ZERO_FILL: "Under the study's depth model, selling returns less than 1% of the position's value (modelled).",
     NOT_A_POOL: "CoinGecko has no Solana pool at this address.",
     NOT_CHECKED: "Not checked this time (limit, timeout or live checks off); run again to continue.",
@@ -200,15 +200,17 @@ def parse_csv(data: bytes, now: pd.Timestamp | None = None) -> tuple[list[Row], 
 
 
 def finalize(rows: list[Row], rej: list[Rejected]) -> tuple[list[Row], list[Rejected]]:
-    """Dedupe (keep the first) and cap at MAX_ROWS; later rows are listed, not dropped silently."""
+    """Dedupe identical trades (same pool, entry hour, exit hour and size; keep the first) and cap at MAX_ROWS;
+    later rows are listed, not dropped silently. Several different trades in one pool are all kept."""
     seen, keep = {}, []
     for r in rows:
-        if r.pool in seen:
-            rej.append(Rejected(r.line, r.pool, f"duplicate of line {seen[r.pool]}"))
+        k = row_key(r)
+        if k in seen:
+            rej.append(Rejected(r.line, r.pool, f"duplicate of line {seen[k]}"))
         elif len(keep) >= MAX_ROWS:
-            rej.append(Rejected(r.line, r.pool, f"not run: over the limit ({MAX_ROWS} pools per check)"))
+            rej.append(Rejected(r.line, r.pool, f"not run: over the limit ({MAX_ROWS} rows per check)"))
         else:
-            seen[r.pool] = r.line
+            seen[k] = r.line
             keep.append(r)
     return keep, sorted(rej, key=lambda x: x.line)
 
@@ -307,9 +309,20 @@ class LiveSource:
         return self._candles(addr, "hour", before_ts, HOURLY_ROWS)
 
 
-def cohort_lookup(cohort: pd.DataFrame | None, universe: pd.DataFrame | None = None) -> dict[str, dict]:
+def as_of_text(snapshot_at) -> str | None:
+    """'9 Dec 2026' from the study's snapshot time, or None."""
+    try:
+        t = pd.Timestamp(snapshot_at)
+    except (TypeError, ValueError):
+        return None
+    return None if pd.isna(t) else f"{t.day} {t:%b %Y}"
+
+
+def cohort_lookup(cohort: pd.DataFrame | None, universe: pd.DataFrame | None = None,
+                  snapshot_at=None) -> dict[str, dict]:
     """The no-call path: status (prereg D1 label), DEX, creation time and megafilter visibility from the committed
-    cohort.csv; the last trading day from universe_public (days after creation) when present."""
+    cohort.csv; the last trading day from universe_public (days after creation) when present. The status is the
+    study's snapshot (`snapshot_at`), not live, and is labelled with that date."""
     if cohort is None or not len(cohort):
         return {}
     created = pd.to_datetime(cohort.pool_created_at, utc=True, format="mixed")
@@ -321,8 +334,9 @@ def cohort_lookup(cohort: pd.DataFrame | None, universe: pd.DataFrame | None = N
         last = {a: int(t.timestamp()) for a, t in zip(u.pool_address, lt)}
     mf = cohort["in_megafilter"] if "in_megafilter" in cohort else pd.Series(False, index=cohort.index)
     truthy = lambda v: str(v).strip().lower() in ("true", "1", "yes")  # noqa: E731
+    as_of = as_of_text(snapshot_at)
     return {a: {"dex": d, "pool_created_at": c, "alive": truthy(al), "in_megafilter": truthy(m),
-                "last_trade": last.get(a), "pool_fee_pct": None}
+                "last_trade": last.get(a), "pool_fee_pct": None, "as_of": as_of}
             for a, d, c, al, m in zip(cohort.pool_address, cohort.dex, created, cohort.alive, mf)}
 
 
@@ -350,7 +364,21 @@ def status_from_daily(daily: pd.DataFrame, reserve_usd: float | None, now: pd.Ti
         return {"alive": False, "last_trade": None, "vol30_usd": 0.0}
     end = int(now.timestamp())
     vol30 = float(daily.loc[(daily.ts >= end - 30 * 86400) & (daily.ts < end), "volume_usd"].sum())
+    if (reserve_usd is None or pd.isna(reserve_usd)) and vol30 >= ALIVE_MIN_VOL30_USD:
+        # The checker only (the study's rule is unchanged): a busy pool with no reserve figure is not called dead.
+        return {"alive": None, "last_trade": int(daily.ts.max()), "vol30_usd": vol30, "reserve_missing": True}
     return {"alive": label_alive_vol(vol30, reserve_usd), "last_trade": int(daily.ts.max()), "vol30_usd": vol30}
+
+
+def status_word(status: dict) -> str:
+    if "alive" not in status or status["alive"] is None:
+        return "unknown"
+    return "alive" if status["alive"] else "dead"
+
+
+def status_when(status: dict) -> str:
+    """'today' for a live status; 'as of 9 Dec 2026' for one read from the study's cohort file."""
+    return f"as of {status['as_of']}" if status.get("as_of") else "today"
 
 
 def evaluate(row: Row, meta: dict, status: dict, h_entry: pd.DataFrame | None, h_exit: pd.DataFrame | None,
@@ -362,13 +390,19 @@ def evaluate(row: Row, meta: dict, status: dict, h_entry: pd.DataFrame | None, h
     created_s = int(pd.Timestamp(created).timestamp()) if created is not None and not pd.isna(created) else None
     out = {"line": row.line, "pool": row.pool, "dex": meta.get("dex"), "size_usd": size,
            "in_live_search": meta.get("in_megafilter", "not checked"),
-           "status": "alive" if status.get("alive") else "dead", "last_trade": _day(status.get("last_trade")),
+           "status": status_word(status), "status_when": status_when(status),
+           "last_trade": _day(status.get("last_trade")),
            "entry_vol_1h": None, "exit_vol_1h": None, "exit_ratio": None, "exit_v24": None,
            "modelled_fill_usd": None, "modelled_fill_pct": None, "entry_impact": None, "last_trade_before_exit": None,
            "_created": None if created_s is None else pd.Timestamp(created_s, unit="s", tz="UTC")}
-    if not status.get("alive"):
+    alive = status.get("alive", False)
+    if alive is False:
         flags.append(DEAD_NOW)
-        why.append("Dead today: under $1k traded in the last 30 days or under $1k in reserves.")
+        why.append(f"Dead {status_when(status)}: under $1k traded in the last 30 days or under $1k in reserves.")
+    elif alive is None:
+        why.append(f"Status unknown: CoinGecko gives no reserve figure for this pool, and it traded "
+                   f"${status.get('vol30_usd') or 0:,.0f} in the last 30 days, so the alive rule cannot decide. "
+                   "Not flagged dead.")
     fee = meta.get("pool_fee_pct")
     tokens = None
     entry_unsupported = False
@@ -427,8 +461,9 @@ def evaluate(row: Row, meta: dict, status: dict, h_entry: pd.DataFrame | None, h
         later_day = lt is not None and pd.Timestamp(int(lt), unit="s", tz="UTC").floor("D") > row.exit.floor("D")
         if not traded_after and not later_day:
             flags.append(STOPPED)
-            why.append("No trade at or after the exit hour" + (f"; last trade {out['last_trade_before_exit']} UTC."
-                                                                if out["last_trade_before_exit"] else "."))
+            why.append("No trade in the exit hour or the hour after, and no later trading day on record"
+                       + (f"; last trade {out['last_trade_before_exit']} UTC." if out["last_trade_before_exit"]
+                          else "."))
         prior = c[(c.ts < xh) & is_tradable_candle(c.volume_usd, size)]
         untradable = not is_tradable_candle(vx, size)
         if untradable:
@@ -498,14 +533,14 @@ def not_checked(row: Row, reason: str, meta: dict | None = None, status: dict | 
     meta, status = meta or {}, status or {}
     out = {"line": row.line, "pool": row.pool, "dex": meta.get("dex"), "size_usd": row.size,
            "in_live_search": meta.get("in_megafilter", "not checked"),
-           "status": ("alive" if status["alive"] else "dead") if "alive" in status else "unknown",
+           "status": status_word(status), "status_when": status_when(status),
            "last_trade": _day(status.get("last_trade"))}
-    return finish(out, [NOT_CHECKED] + ([DEAD_NOW] if status and not status.get("alive", True) else []), [reason])
+    return finish(out, [NOT_CHECKED] + ([DEAD_NOW] if status.get("alive", True) is False else []), [reason])
 
 
 def not_a_pool(row: Row) -> dict:
     return finish({"line": row.line, "pool": row.pool, "dex": None, "size_usd": row.size,
-                   "in_live_search": "not checked", "status": "unknown", "last_trade": "—"},
+                   "in_live_search": "not checked", "status": "unknown", "status_when": "today", "last_trade": "—"},
                   [NOT_A_POOL], [f"CoinGecko has no Solana pool at this address. {NOT_A_POOL_HINT}"])
 
 
@@ -541,6 +576,14 @@ def run_check(rows: list[Row], cohort: dict[str, dict], source: Source | None, c
     others = [r.pool for r in rows_left if r.pool not in cohort]
     meta_live: dict[str, dict] = {}
     stop: str | None = None
+    status_by_pool: dict[str, dict] = {}       # several trades in one pool: one daily fetch
+    hourly_by_window: dict[tuple, pd.DataFrame] = {}  # and one fetch per distinct hourly window
+
+    def hourly(pool: str, before: int) -> pd.DataFrame:
+        if (pool, before) not in hourly_by_window:
+            hourly_by_window[pool, before] = source.hourly(pool, before)
+        return hourly_by_window[pool, before]
+
     if live and others:
         try:
             meta_live = source.pools(others)
@@ -560,7 +603,7 @@ def run_check(rows: list[Row], cohort: dict[str, dict], source: Source | None, c
             c = cohort[r.pool]
             meta = {k: c.get(k) for k in ("dex", "pool_created_at", "pool_fee_pct")}
             meta["in_megafilter"] = "yes" if c.get("in_megafilter") else "no"
-            status = {"alive": bool(c.get("alive")), "last_trade": c.get("last_trade")}
+            status = {"alive": bool(c.get("alive")), "last_trade": c.get("last_trade"), "as_of": c.get("as_of")}
         elif not live:
             results[r.line, r.pool] = not_checked(r, off)
             continue
@@ -594,9 +637,11 @@ def run_check(rows: list[Row], cohort: dict[str, dict], source: Source | None, c
             continue
         try:
             if status is None:
-                status = status_from_daily(source.daily(r.pool), meta.get("reserve_usd"), now)
-            h_in = source.hourly(r.pool, _hour(r.entry) + 2 * H) if r.entry is not None else None
-            h_out = source.hourly(r.pool, _hour(r.exit) + 2 * H) if r.exit is not None else None
+                if r.pool not in status_by_pool:
+                    status_by_pool[r.pool] = status_from_daily(source.daily(r.pool), meta.get("reserve_usd"), now)
+                status = status_by_pool[r.pool]
+            h_in = hourly(r.pool, _hour(r.entry) + 2 * H) if r.entry is not None else None
+            h_out = hourly(r.pool, _hour(r.exit) + 2 * H) if r.exit is not None else None
         except BudgetExhausted as e:
             stop = f"Not checked: {e}."
             results[r.line, r.pool] = not_checked(r, stop, meta, status or {})
@@ -631,7 +676,10 @@ def summary(results: list[dict], rows: list[Row], dead_share: float | None = Non
     known = [x for x in results if x["status"] in ("alive", "dead")]
     exits = [x for x in results if x.get("exit_vol_1h") is not None]
     by = {(r.line, r.pool): r for r in rows}
-    out = {"n": len(known), "dead": sum(x["status"] == "dead" for x in known), "exits": len(exits),
+    pools = {x["pool"]: x for x in known}  # several trades in one pool count it once
+    whens = {x.get("status_when", "today") for x in pools.values()}
+    out = {"n": len(pools), "dead": sum(x["status"] == "dead" for x in pools.values()), "exits": len(exits),
+           "when": whens.pop() if len(whens) == 1 else "mixed",
            "untradable": sum(UNTRADABLE in x["flags"] for x in exits),
            "zero_fill": sum(ZERO_FILL in x["flags"] for x in exits), "survivor_note": None}
     if known and len(known) == len([x for x in results if x["primary"] != NOT_A_POOL]) and \

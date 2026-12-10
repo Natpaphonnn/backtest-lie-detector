@@ -243,7 +243,7 @@ def test_case4_fifty_one_addresses_time_cap_and_resume():
     others = [FakePool(addr(i, "F"), old, lambda t: 2000.0, reserve=20_000) for i in range(41)]
     text = "\n".join(list(cohort) + [p.address for p in others])
     rows, rej = ck.parse_paste(text)
-    assert len(rows) == 50 and [r.reason for r in rej] == ["not run: over the limit (50 pools per check)"]
+    assert len(rows) == 50 and [r.reason for r in rej] == ["not run: over the limit (50 rows per check)"]
     assert rej[0].line == 51
     src, client = live(others)
     ticks = iter([0.0] + [1.0] * 20 + [61.0] * 100)  # 60 s pass after 20 live pools
@@ -691,3 +691,82 @@ def test_wallet_page_shows_a_message_not_a_traceback_on_odd_data(monkeypatch):
 def test_wallet_lookups_per_session():
     src = (Path(__file__).resolve().parent.parent / "app" / "pages" / "wallet.py").read_text()
     assert "MAX_WALLET_LOOKUPS = 3" in src and "about 30 calls" not in src
+
+
+# ================================================================ checker correctness (FABLE R8 group 2)
+def test_several_trades_in_one_pool_are_all_checked_and_share_the_daily_fetch():
+    p = FakePool(addr(1, "T"), NOW - pd.Timedelta(days=40), lambda t: 2000.0, reserve=5e4)
+    e0 = p.created.floor("h") + pd.Timedelta(hours=2)
+    trades = [(e0, e0 + pd.Timedelta(days=3)), (e0 + pd.Timedelta(days=3), e0 + pd.Timedelta(days=9)),
+              (e0 + pd.Timedelta(days=10), e0 + pd.Timedelta(days=12)), (e0, e0 + pd.Timedelta(days=3))]  # last = dup
+    csv = ("pool_address,entry_time,exit_time,size_usd\n" + "".join(
+        f"{p.address},{a.isoformat()},{b.isoformat()},500\n" for a, b in trades)).encode()
+    rows, rej, err = ck.parse_csv(csv, now=NOW)
+    assert err is None and len(rows) == 3
+    assert [(r.line, r.reason) for r in rej] == [(5, "duplicate of line 2")]   # only the identical trade
+    src, client = live([p])
+    res = ck.run_check(rows, {}, src, CM(), now=NOW)
+    assert len(res.results) == 3 and all(x["primary"] == ck.NO_FLAG for x in res.results)
+    assert sum("/ohlcv/day" in q for q in client.paths) == 1                      # one daily fetch for the pool
+    # windows: entry 1, exit 1 = entry 2 (re-buy in the hour of the sale, fetched once), exit 2, entry 3, exit 3
+    assert sum("/ohlcv/hour" in q for q in client.paths) == 5
+    s = ck.summary(res.results, rows)
+    assert s["n"] == 1 and s["exits"] == 3                                        # the pool counts once
+
+
+def test_same_pool_pasted_twice_is_a_duplicate():
+    rows, rej = ck.parse_paste(f"{SOL_USDC}\n{SOL_USDC}")
+    assert len(rows) == 1 and rej[0].reason == "duplicate of line 1"
+
+
+def test_null_reserve_with_busy_volume_is_unknown_not_dead():
+    p = FakePool(addr(1, "N"), NOW - pd.Timedelta(days=60), lambda t: 2000.0, reserve=None)
+    rows, _ = ck.parse_paste(p.address)
+    src, _ = live([p])
+    x = ck.run_check(rows, {}, src, CM(), now=NOW).results[0]
+    assert x["status"] == "unknown" and ck.DEAD_NOW not in x["flags"] and x["primary"] == ck.NO_FLAG
+    assert "no reserve figure" in x["why"] and "Not flagged dead" in x["why"]
+    # the study's own rule is untouched: a missing reserve still fails it
+    from graveyard.universe import label_alive_vol
+    assert label_alive_vol(1e6, None) is False
+
+
+def test_null_reserve_with_little_volume_is_still_dead():
+    st_ = ck.status_from_daily(pd.DataFrame({"ts": [int(NOW.timestamp()) - D], "volume_usd": [10.0]}), None, NOW)
+    assert st_["alive"] is False
+
+
+def test_not_checked_with_unknown_status_is_not_flagged_dead():
+    x = ck.not_checked(ck.Row(1, SOL_USDC, None, None, 500.0), "why", {}, {"alive": None})
+    assert x["status"] == "unknown" and ck.DEAD_NOW not in x["flags"]
+
+
+def test_stopped_and_untradable_wording():
+    assert ck.LEGEND[ck.STOPPED] == "No trade in the exit hour or the hour after, and no later trading day on record."
+    assert "not evidence you could have sold your size" in ck.LEGEND[ck.UNTRADABLE]
+    assert "could have sold at" not in ck.LEGEND[ck.UNTRADABLE]
+    pools, csv = _memecoins()
+    rows, _, _ = ck.parse_csv(csv, now=NOW)
+    src, _ = live(pools)
+    x = by_pool(ck.run_check(rows, {}, src, CM(), now=NOW))[addr(4, "M")]
+    assert x["primary"] == ck.STOPPED
+    assert "No trade in the exit hour or the hour after, and no later trading day on record" in x["why"]
+    assert "at or after" not in x["why"]
+
+
+def test_cohort_status_is_labelled_with_the_snapshot_date():
+    cohort = ck.cohort_lookup(pd.read_csv(RES / "cohort.csv"), None, "2026-12-09T11:26:13Z")
+    a = next(iter(cohort))
+    x = ck.run_check([ck.Row(1, a, None, None, 500.0)], cohort, None, CM(), now=NOW).results[0]
+    assert x["status_when"] == "as of 9 Dec 2026"
+    assert ck.summary([x], [ck.Row(1, a, None, None, 500.0)])["when"] == "as of 9 Dec 2026"
+    demo = json.loads((Path(__file__).resolve().parent.parent / "app" / "check_demo.json").read_text())
+    assert all(r["status_when"] == "as of 9 Dec 2026" for r in demo["results"])
+    assert "today" not in " ".join(r["why"] for r in demo["results"] if ck.DEAD_NOW in r["flags"]).split("Dead")[1][:4]
+
+
+def test_upload_box_states_the_time_convention_and_several_trades(use_results):
+    at = AppTest.from_file("../app/pages/check.py", default_timeout=30).run()
+    cap = " ".join(c.value for c in at.caption)
+    assert "several trades in one pool are fine" in cap
+    assert "If your backtest fills at a candle's close, give that candle's start time." in cap

@@ -81,6 +81,7 @@
    "size_usd": 500.0,
    "in_live_search": "no",
    "status": "dead",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2026-11-24",
    "entry_vol_1h": 8255532.348941526,
    "exit_vol_1h": 2.6036580336770565,
@@ -96,7 +97,7 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. The exit hour traded $2.60, less than the $500 position (the study's post-hoc D3 rule). Its close is 10,063,707\u00d7 the close of the last hour that traded at least $500. The depth model calls this exit fillable (modelled $811,971) because the 24 h before it traded $35,489,640; the exit hour itself traded $2.60. That gap is the artefact."
+   "why": "Dead as of 9 Dec 2026: under $1k traded in the last 30 days or under $1k in reserves. The exit hour traded $2.60, less than the $500 position (the study's post-hoc D3 rule). Its close is 10,063,707\u00d7 the close of the last hour that traded at least $500. The depth model calls this exit fillable (modelled $811,971) because the 24 h before it traded $35,489,640; the exit hour itself traded $2.60. That gap is the artefact."
   },
   {
    "line": 2,
@@ -105,6 +106,7 @@
    "size_usd": 500.0,
    "in_live_search": "yes",
    "status": "alive",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2026-12-07",
    "entry_vol_1h": 4132429.870776615,
    "exit_vol_1h": 9889.393313969815,
@@ -126,6 +128,7 @@
    "size_usd": 500.0,
    "in_live_search": "yes",
    "status": "alive",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2026-12-07",
    "entry_vol_1h": 3721441.0670594517,
    "exit_vol_1h": 93508.21088604906,
@@ -147,6 +150,7 @@
    "size_usd": 500.0,
    "in_live_search": "yes",
    "status": "alive",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2026-12-09",
    "entry_vol_1h": 45445.66039566057,
    "exit_vol_1h": 4182.001038673645,
@@ -168,6 +172,7 @@
    "size_usd": 500.0,
    "in_live_search": "no",
    "status": "dead",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2025-09-19",
    "entry_vol_1h": 26.8539843,
    "exit_vol_1h": 85.87642631647687,
@@ -184,7 +189,7 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $26.85 traded in the entry hour, less than the $500 trade. No position value or modelled exit fill is shown: they would come from the entry price, and that hour traded less than your trade size, so the data does not support that price. The exit hour traded $85.88, less than the $500 position (the study's post-hoc D3 rule)."
+   "why": "Dead as of 9 Dec 2026: under $1k traded in the last 30 days or under $1k in reserves. Only $26.85 traded in the entry hour, less than the $500 trade. No position value or modelled exit fill is shown: they would come from the entry price, and that hour traded less than your trade size, so the data does not support that price. The exit hour traded $85.88, less than the $500 position (the study's post-hoc D3 rule)."
   },
   {
    "line": 6,
@@ -193,6 +198,7 @@
    "size_usd": 500.0,
    "in_live_search": "no",
    "status": "dead",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2025-07-07",
    "entry_vol_1h": 10.178845313419997,
    "exit_vol_1h": 0.008953283949999998,
@@ -209,7 +215,7 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $10.18 traded in the entry hour, less than the $500 trade. No position value or modelled exit fill is shown: they would come from the entry price, and that hour traded less than your trade size, so the data does not support that price. The exit hour traded $0.01, less than the $500 position (the study's post-hoc D3 rule). Its close is 0.291\u00d7 the close of the last hour that traded at least $500."
+   "why": "Dead as of 9 Dec 2026: under $1k traded in the last 30 days or under $1k in reserves. Only $10.18 traded in the entry hour, less than the $500 trade. No position value or modelled exit fill is shown: they would come from the entry price, and that hour traded less than your trade size, so the data does not support that price. The exit hour traded $0.01, less than the $500 position (the study's post-hoc D3 rule). Its close is 0.291\u00d7 the close of the last hour that traded at least $500."
   },
   {
    "line": 7,
@@ -218,6 +224,7 @@
    "size_usd": 500.0,
    "in_live_search": "no",
    "status": "dead",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2025-04-11",
    "entry_vol_1h": 1320995.1891494854,
    "exit_vol_1h": 643084.5420125424,
@@ -232,7 +239,7 @@
     "DEAD NOW"
    ],
    "primary": "DEAD NOW",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Concentrated-liquidity DEX: modelled impact likely overstated. At this hour's close the position is worth $0.02: the price fell 99.996% from your $500 entry, so the trade lost almost everything at the price itself, whatever the depth."
+   "why": "Dead as of 9 Dec 2026: under $1k traded in the last 30 days or under $1k in reserves. Concentrated-liquidity DEX: modelled impact likely overstated. At this hour's close the position is worth $0.02: the price fell 99.996% from your $500 entry, so the trade lost almost everything at the price itself, whatever the depth."
   },
   {
    "line": 8,
@@ -241,6 +248,7 @@
    "size_usd": 500.0,
    "in_live_search": "no",
    "status": "dead",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2026-11-12",
    "entry_vol_1h": 4879.27089244453,
    "exit_vol_1h": 5.577240757672731,
@@ -257,7 +265,7 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. The exit hour traded $5.58, less than the $500 position (the study's post-hoc D3 rule). Modelled sale returns $0.00, 0.00% of the position's $124.07 value: the 24 h before the exit traded $0, too little for the model to absorb the sale (modelled)."
+   "why": "Dead as of 9 Dec 2026: under $1k traded in the last 30 days or under $1k in reserves. The exit hour traded $5.58, less than the $500 position (the study's post-hoc D3 rule). Modelled sale returns $0.00, 0.00% of the position's $124.07 value: the 24 h before the exit traded $0, too little for the model to absorb the sale (modelled)."
   },
   {
    "line": 9,
@@ -266,6 +274,7 @@
    "size_usd": 500.0,
    "in_live_search": "no",
    "status": "dead",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2026-11-12",
    "entry_vol_1h": 9030.355438410545,
    "exit_vol_1h": 2877.5105333309525,
@@ -280,7 +289,7 @@
     "DEAD NOW"
    ],
    "primary": "DEAD NOW",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves."
+   "why": "Dead as of 9 Dec 2026: under $1k traded in the last 30 days or under $1k in reserves."
   },
   {
    "line": 10,
@@ -289,6 +298,7 @@
    "size_usd": 500.0,
    "in_live_search": "no",
    "status": "dead",
+   "status_when": "as of 9 Dec 2026",
    "last_trade": "2025-07-08",
    "entry_vol_1h": 1.0463288609799999,
    "exit_vol_1h": 0.0018869587115106722,
@@ -305,13 +315,14 @@
     "DEAD NOW"
    ],
    "primary": "UNTRADABLE EXIT PRICE",
-   "why": "Dead today: under $1k traded in the last 30 days or under $1k in reserves. Only $1.05 traded in the entry hour, less than the $500 trade. No position value or modelled exit fill is shown: they would come from the entry price, and that hour traded less than your trade size, so the data does not support that price. The exit hour traded $0.00, less than the $500 position (the study's post-hoc D3 rule). Its close is 0.795\u00d7 the close of the last hour that traded at least $500."
+   "why": "Dead as of 9 Dec 2026: under $1k traded in the last 30 days or under $1k in reserves. Only $1.05 traded in the entry hour, less than the $500 trade. No position value or modelled exit fill is shown: they would come from the entry price, and that hour traded less than your trade size, so the data does not support that price. The exit hour traded $0.00, less than the $500 position (the study's post-hoc D3 rule). Its close is 0.795\u00d7 the close of the last hour that traded at least $500."
   }
  ],
  "summary": {
   "n": 10,
   "dead": 7,
   "exits": 10,
+  "when": "as of 9 Dec 2026",
   "untradable": 5,
   "zero_fill": 1,
   "survivor_note": null

@@ -48,7 +48,8 @@ def _demo(mtime_ns: int) -> dict:  # keyed on the file's mtime so a rebuilt demo
 @st.cache_data(show_spinner=False)
 def _cohort(fingerprint: tuple) -> dict:  # keyed on the result files, like load_results
     data = load_results()
-    return cohort_lookup(data.get("cohort"), data.get("universe_public"))
+    return cohort_lookup(data.get("cohort"), data.get("universe_public"),
+                         (data.get("run_meta") or {}).get("snapshot_at"))
 
 
 def _cm(data: dict) -> CostModel:
@@ -75,7 +76,10 @@ def show_results(results: list[dict], summ: dict, key: str, your: bool = True) -
         st.markdown(f"{z} exit{'' if z == 1 else 's'} would fill at about $0 under our depth model (modelled). "
                     "A row shows its first flag under FLAG and the rest under ALSO FLAGGED.")
     if summ.get("n"):
-        st.markdown(f"{summ['dead']} of {summ['n']} pools are dead today (the study's alive rule).")
+        when = summ.get("when", "today")
+        when = ("(the study's alive rule; live today, or as of the study's snapshot for pools in its cohort)"
+                if when == "mixed" else f"{when} (the study's alive rule)")
+        st.markdown(f"{summ['dead']} of {summ['n']} pools are dead {when}.")
     if summ.get("survivor_note"):
         st.info(summ["survivor_note"])
     df = pd.DataFrame(results)
@@ -98,7 +102,7 @@ def show_results(results: list[dict], summ: dict, key: str, your: bool = True) -
     st.caption("Why (select a row to read its flags):")
     ev_txt = "" if pd.isna(x.get("entry_vol_1h")) else f" · entry hour traded ${x['entry_vol_1h']:,.2f}"
     flags = ", ".join(x["flags"]) if len(x["flags"]) else NO_FLAG
-    st.text(f"{x['pool']}\n{x.get('status', 'unknown')} today · last trade {x.get('last_trade', '—')} · in today's "
+    st.text(f"{x['pool']}\n{x.get('status', 'unknown')} {x.get('status_when') or 'today'} · last trade {x.get('last_trade', '—')} · in today's "
             f"live search: {x.get('in_live_search', 'not checked')}{ev_txt}\nFlags: {flags}\n{x['why']}")
     with st.expander("What the flags mean"):
         st.dataframe(pd.DataFrame({"FLAG": list(LEGEND), "MEANING": list(LEGEND.values())}), hide_index=True,
@@ -111,6 +115,8 @@ pasted = c1.text_area(f"Pool addresses, one per line, up to {MAX_ROWS} (GeckoTer
 upload = c2.file_uploader("…or a CSV: pool_address, entry_time, exit_time, size_usd (times in UTC)", type=["csv"],
                           key="check_csv", max_upload_size=1)
 st.html(UPLOAD_HINT_CSS)
+c2.caption(f"Up to {MAX_ROWS} trades; several trades in one pool are fine. A time is read as the hourly candle that "
+           "starts in that hour. If your backtest fills at a candle's close, give that candle's start time.")
 size = c2.number_input("Trade size for pasted addresses (USD)", SIZE_MIN, SIZE_MAX, SIZE_DEFAULT, step=100.0)
 go = st.button("Check", type="primary")
 st.caption("Nothing is stored.")

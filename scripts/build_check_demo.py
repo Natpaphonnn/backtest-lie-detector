@@ -78,7 +78,8 @@ def main() -> None:
                         {"pool_address": tr.pool_address, "entry_time": str(pd.Timestamp(tr.entry_ts)),
                          "exit_time": str(xe)}))
     cm = cost_model(json.loads((res / "calibration_age.json").read_text()), "q50")
-    cohort = cohort_lookup(pd.read_csv(res / "cohort.csv"), pd.read_parquet(res / "universe_public.parquet"))
+    snap = json.loads((res / "run_meta.json").read_text()).get("snapshot_at")
+    cohort = cohort_lookup(pd.read_csv(res / "cohort.csv"), pd.read_parquet(res / "universe_public.parquet"), snap)
     out = run_check(rows, cohort, CacheSource(config.CACHE_DIR / "ohlcv"), cm)
     assert not out.rejected and len(out.results) == len(rows), out.rejected
     results = [{k: (v.isoformat() if isinstance(v, pd.Timestamp) else v) for k, v in x.items()} for x in out.results]

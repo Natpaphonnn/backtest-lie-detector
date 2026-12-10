@@ -149,3 +149,7 @@ included), 168 diagnostic and 714 v2.3 calibration (both ≤ 10 RPM, counted tow
 
 ### API calls used so far (10 Dec)
 ≈ 123k of the 250k Trading budget + 11 calls this session.
+- Release checks (R5 item 10, 10 Dec): all 7 pages render with no API key and no secrets, with CoinGecko
+  attribution on each. Git history scan (all refs, all diffs): the key occurs 0 times; no CG- key pattern; .env,
+  secrets.toml, FABLE notes and data/cache were never committed. check_release.py still fails on purpose: URL /
+  wallet slots, and screenshots to retake for the new first screen.

@@ -31,6 +31,7 @@ SHOTS = (  # (file name, url path of the st.navigation page)
     ("03_trade_explorer", "trades"),
     ("04_graveyard", "universe"),
 )
+ALL_PAGES = SHOTS + (("05_wallet", "wallet"), ("06_method", "method"))
 READY_TEXT = "Data by CoinGecko API"
 
 
@@ -59,7 +60,8 @@ def _start_app(port: int, data_dir: Path | None) -> subprocess.Popen:
     raise RuntimeError("streamlit did not start")
 
 
-def capture(base_url: str, out: Path, width: int = 1440, height: int = 1000) -> list[Path]:
+def capture(base_url: str, out: Path, width: int = 1440, height: int = 1000, shots=SHOTS,
+            full_page: bool = False) -> list[Path]:
     from playwright.sync_api import sync_playwright
 
     out.mkdir(parents=True, exist_ok=True)
@@ -67,10 +69,17 @@ def capture(base_url: str, out: Path, width: int = 1440, height: int = 1000) -> 
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=2)
-        for name, path in SHOTS:
+        for name, path in shots:
+            page.set_viewport_size({"width": width, "height": height})
             page.goto(f"{base_url.rstrip('/')}/{path}", wait_until="networkidle")
             page.get_by_text(READY_TEXT, exact=False).first.wait_for(timeout=60_000)
             page.wait_for_timeout(2_500)  # let vega-lite charts finish drawing
+            if full_page:  # Streamlit scrolls inside its main container: grow the viewport to the content height
+                h = page.evaluate("""() => Math.max(...[...document.querySelectorAll(
+                    '[data-testid="stMain"], [data-testid="stAppViewContainer"], section.main, body')]
+                    .map(e => e.scrollHeight))""")
+                page.set_viewport_size({"width": width, "height": int(min(max(h, height), 12000))})
+                page.wait_for_timeout(1_500)
             f = out / f"{name}.png"
             page.screenshot(path=str(f))
             files.append(f)
@@ -84,6 +93,7 @@ def main() -> None:
     ap.add_argument("--url", help="capture an already running/deployed app instead of starting one")
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--synthetic", action="store_true", help="dry run on the fake cohort (output to a temp dir)")
+    ap.add_argument("--all-pages", action="store_true", help="every page, full height (design review)")
     args = ap.parse_args()
 
     data_dir = None
@@ -105,7 +115,10 @@ def main() -> None:
             port = _free_port()
             proc = _start_app(port, data_dir)
             base = f"http://127.0.0.1:{port}"
-        capture(base, out)
+        if args.all_pages:
+            capture(base, out, shots=ALL_PAGES, full_page=True)
+        else:
+            capture(base, out)
     finally:
         if proc is not None:
             proc.terminate()

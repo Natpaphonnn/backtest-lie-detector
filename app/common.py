@@ -18,6 +18,29 @@ METRIC_LABELS = {"mean_ret": "Mean net return / trade", "hit_rate": "Hit rate",
                  "worst_ret": "Worst trade", "max_dd_units": "Max drawdown (trade-size units)"}
 
 
+# Palette (matches .streamlit/config.toml): one text colour, one neutral, one accent.
+INK, GREY, ACCENT = "#1c1f23", "#85898e", "#b4493d"
+
+CSS = """
+<style>
+.hero {font-size: 4.25rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; margin: 0.75rem 0 0.5rem;
+       font-variant-numeric: tabular-nums;}
+.hero .arrow {color: #85898e; font-weight: 400; padding: 0 0.15em;}
+.lede {font-size: 1.2rem; line-height: 1.55; color: #3d4248; max-width: 44rem; margin-bottom: 1.25rem;}
+[data-testid="stMainBlockContainer"] {padding-top: 2.5rem; max-width: 1180px;}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {max-width: 52rem;}
+[data-testid="stMetricValue"] {font-variant-numeric: tabular-nums;}
+[data-testid="stCaptionContainer"] {color: #6b7075;}
+h1 {letter-spacing: -0.02em;}
+</style>
+"""
+
+
+def style() -> None:
+    """Font loading is in config.toml; this adds spacing and the hero number style."""
+    st.markdown(CSS, unsafe_allow_html=True)
+
+
 STATIC_ONLY = ("Live data is off: no CoinGecko API key is configured for this app. Showing the pre-registered "
                "static results only.")
 
@@ -128,7 +151,7 @@ def posthoc_panel(data: dict) -> None:
     if not ph:
         return
     st.subheader("Post-hoc: tradable-print exit")
-    st.markdown(":orange-badge[post-hoc, 10 Dec] " + ph.get("wording", ""))
+    st.markdown(":red-badge[post-hoc, 10 Dec] " + ph.get("wording", ""))
     g = data.get("grid")
     size = float((data.get("headline") or {}).get("headline_size_usd", 500.0))
 
@@ -154,5 +177,5 @@ def posthoc_panel(data: dict) -> None:
         "post-hoc, stranded sold at last tradable close": [f(hi.get(k, float("nan"))) for k, _, f in spec]}),
         hide_index=True, width="stretch")
     sh = ph.get("stranded_share") or {}
-    st.caption(f":blue-badge[pre-registered] column unchanged. Post-hoc: {ph.get('scope', '')}; stranded "
+    st.caption(f":gray-badge[pre-registered] column unchanged. Post-hoc: {ph.get('scope', '')}; stranded "
                f"{pct_plain(sh.get('1', sh.get(1)))} of positions (1 h late). " + ph.get("note", ""))

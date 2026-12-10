@@ -2,12 +2,12 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from app.common import (AFTER_ALL, RULE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
+from app.common import (AFTER_ALL, GREY, INK, RULE_LABELS, attribution, fmt_est, load_results, pct, pct_plain, provenance,
                         require, risk_note, view_label)
 
 st.title("Survivors vs everyone")
-st.markdown("The same rule, run on the pools still alive today and on the full launch cohort (dead pools included). "
-            "Gross first (no costs), then net (fees, slippage, 1 h late).")
+st.markdown("Each rule run twice: on the pools still alive today, and on every pool including the dead ones. "
+            "Pick a trade size and a measure; dots are estimates, lines are 95% intervals.")
 
 data = load_results()
 if require(data, "grid"):
@@ -38,12 +38,14 @@ if require(data, "grid"):
             v = t[(t.view == view) & (t.universe != "gap")]
             fmt = "%" if metric != "hit" else ".0%"
             pts = alt.Chart(v.dropna(subset=["estimate"])).encode(
-                y=alt.Y("rule:N", title=None), color=alt.Color("universe:N", title=None,
+                y=alt.Y("rule:N", title=None, axis=alt.Axis(labelLimit=260, ticks=False, domain=False)),
+                tooltip=["rule", "universe", alt.Tooltip("estimate:Q", format=fmt), "n"], color=alt.Color("universe:N", title=None,
                                                              scale=alt.Scale(domain=["survivors", "all"],
-                                                                             range=["#5b8def", "#39d98a"])),
+                                                                             range=[INK, GREY])),
                 yOffset="universe:N")
-            st.altair_chart((pts.mark_rule(strokeWidth=2).encode(x=alt.X("ci_low:Q", axis=alt.Axis(format=fmt),
-                                                                         title=metric), x2="ci_high:Q")
+            st.altair_chart((pts.mark_rule(strokeWidth=2).encode(x=alt.X("ci_low:Q", axis=alt.Axis(
+                format=fmt, gridColor="#ecebe7"), title={"hit": "Share of trades that made money", "median": "Median return",
+                "mean": "Mean return"}[metric]), x2="ci_high:Q")
                              + pts.mark_point(filled=True, size=80).encode(x="estimate:Q")).properties(height=220),
                             width="stretch")
             gap = t[(t.view == view) & (t.universe == "gap")]
@@ -54,22 +56,22 @@ if require(data, "grid"):
 
     br = data.get("bracket")
     if br is not None:
-        st.subheader("How bad can dead pools get? (bracket)")
-        b = br[br.size_usd == size].copy()
-        b["value"] = [fmt_est(r.estimate, r.ci_low, r.ci_high, not pd.isna(r.estimate), indicative=bool(r.indicative))
-                      for r in b.itertuples()]
-        piv = b.pivot(index="rule", columns="bound", values="value").rename(columns={
-            "gross": "Gross", "net": "Net (exit at last price)", "net_dead_minus_100": "Net, dead pools = −100%"})
-        st.dataframe(piv, width="stretch")
-        st.caption(f"Mean return {AFTER_ALL}, all pools. The net column inherits the last-print artefact (see the "
-                   "Lie detector). The −100% column is the outer bound: a position in a pool that stopped trading is "
-                   "booked as a total loss.")
+        with st.expander("Mean return if dead pools are a total loss (pre-registered bracket)"):
+            b = br[br.size_usd == size].copy()
+            b["value"] = [fmt_est(r.estimate, r.ci_low, r.ci_high, not pd.isna(r.estimate), indicative=bool(r.indicative))
+                          for r in b.itertuples()]
+            piv = b.pivot(index="rule", columns="bound", values="value").rename(columns={
+                "gross": "Gross", "net": "Net (exit at last price)", "net_dead_minus_100": "Net, dead pools = −100%"})
+            st.dataframe(piv, width="stretch")
+            st.caption(f"Mean return {AFTER_ALL}, all pools. The net column inherits the last-print artefact (see the "
+                       "Lie detector). The −100% column is the outer bound: a position in a pool that stopped trading is "
+                       "booked as a total loss.")
 
     wr = data.get("win_rate_table")
     if wr is not None and len(wr):
         st.subheader("Survivors vs all: share of winning trades and median trade")
-        st.markdown("If your own backtest used only pools alive today, compare it with the all-pools column. "
-                    "Means are not used here: the pre-registered mean is dominated by last-print exits.")
+        st.caption("If your own backtest used only pools alive today, compare it with the all-pools column. Means "
+                   "are not used here: the pre-registered mean is dominated by last-print exits.")
         w = wr[wr.size_usd == size].copy()
 
         def _f(v, metric):
@@ -92,14 +94,15 @@ if require(data, "grid"):
 
     d1 = data.get("d1_sensitivity")
     if d1 is not None and len(d1):
-        st.subheader("Does the alive threshold matter? (R4, headline size)")
-        st.markdown((data.get("headline") or {}).get("statements", {}).get("d1_data_informed", ""))
-        d1 = d1.assign(view=d1.view.map(view_label),
-                       gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable), indicative=bool(r.indicative))
-                            if r.estimable else f"not estimable: {r.n_survivors} survivors (< 30)"
-                            for r in d1.itertuples()])
-        st.dataframe(d1.pivot_table(index=["definition", "n_survivors"], columns=["view", "metric"], values="gap",
-                                    aggfunc="first"), width="stretch")
+        with st.expander("Does the definition of alive matter? (R4, headline size)"):
+            st.markdown((data.get("headline") or {}).get("statements", {}).get("d1_data_informed", ""))
+            d1 = d1.assign(view=d1.view.map(view_label),
+                           gap=[fmt_est(r.estimate, r.ci_low, r.ci_high, bool(r.estimable), indicative=bool(r.indicative))
+                                if r.estimable else f"not estimable: {r.n_survivors} survivors (< 30)"
+                                for r in d1.itertuples()])
+            st.dataframe(d1.pivot_table(index=["definition", "n_survivors"], columns=["view", "metric"], values="gap",
+                                        aggfunc="first"), width="stretch")
+
     terc = data.get("activity_terciles")
     if terc is not None and len(terc):
         with st.expander("Survivor gap by early-activity tercile (size-bias check, prereg §12.4)"):

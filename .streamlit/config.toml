@@ -1,10 +1,30 @@
 [theme]
-base = "dark"
-primaryColor = "#39d98a"
-backgroundColor = "#0b0f0c"
-secondaryBackgroundColor = "#131a15"
-textColor = "#d7e3da"
-font = "monospace"
+# Calm light theme: one background, one text colour, one muted secondary, one accent (muted red).
+base = "light"
+backgroundColor = "#fafaf8"
+secondaryBackgroundColor = "#f1f0ec"
+textColor = "#1c1f23"
+primaryColor = "#b4493d"
+redColor = "#b4493d"
+grayColor = "#6b7075"
+linkColor = "#1c1f23"
+linkUnderline = true
+borderColor = "#e2e0db"
+dataframeBorderColor = "#e2e0db"
+dataframeHeaderBackgroundColor = "#f1f0ec"
+showWidgetBorder = true
+baseRadius = "0.375rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+codeFont = "IBM Plex Mono:https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap, monospace"
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+headingFontSizes = ["2.25rem", "1.5rem", "1.2rem", "1.05rem", "1rem", "0.9rem"]
+baseFontSize = 16
+metricValueFontWeight = 600
+chartCategoricalColors = ["#1c1f23", "#85898e", "#b4493d"]
+
+[theme.sidebar]
+backgroundColor = "#f1f0ec"
 
 [server]
 headless = true

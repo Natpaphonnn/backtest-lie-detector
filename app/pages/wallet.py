@@ -8,10 +8,9 @@ from graveyard.fetch import Fetcher
 from graveyard.report import cost_model
 from graveyard.wallet import WALLET_DEAD_AFTER_DAYS, analyze_wallet, is_solana_address
 
-st.title("👛 Check a wallet")
-st.markdown("Paste a Solana wallet address. We pull its recent swaps from CoinGecko's on-chain wallet-trades "
-            "endpoint, check whether each pool it traded has since gone inactive, and estimate the slippage paid. "
-            "Read-only: no wallet connection, nothing is signed or stored.")
+st.title("Check a wallet")
+st.markdown("Paste a Solana wallet address to see which of its recent swaps were in pools that have since gone "
+            "quiet. Read-only: nothing is connected, signed or stored.")
 
 addr = st.text_input("Solana wallet address", placeholder="e.g. 7xKX…")
 days = st.select_slider("Look-back window (days)", [7, 14, 30], 30)

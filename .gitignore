@@ -21,3 +21,6 @@ data/raw/
 
 # private working notes
 notes/AGENT_PROMPT_*.md
+
+# design review screenshots (local only)
+notes/design_screenshots/

@@ -1,3 +1,5 @@
+import re
+
 import pandas as pd
 import streamlit as st
 
@@ -5,10 +7,26 @@ from app.common import attribution, load_results, provenance, risk_note
 from graveyard import config
 
 st.title("Method & pre-registration")
+st.markdown("How the cohort was built, what was fixed before the first run, and how every number was computed. "
+            "Open any section for the detail.")
+
+
+def _sections(md: str) -> None:
+    """Render '**Title.** body' paragraphs as one collapsed expander each (no wall of text)."""
+    for para in [x.strip() for x in md.strip().split("\n\n") if x.strip()]:
+        m = re.match(r"\*\*(.+?)\*\*:?\s*(.*)", para, flags=re.S)
+        if m:
+            with st.expander(m.group(1).rstrip(".:")):
+                st.markdown(m.group(2))
+        else:
+            st.markdown(para)
+
+
 data = load_results()
 cal, h = data.get("calibration_age"), data.get("headline") or {}
 
-st.markdown("""
+st.subheader("How it works")
+_sections("""
 **The question.** A typical memecoin backtest uses pools that are alive today, ignores fees and slippage, and
 assumes you trade the instant a signal fires. How much of its return survives fixing those three things?
 
@@ -75,27 +93,29 @@ def _k_table(c: dict) -> pd.DataFrame:
     return kb[[c for c in cols if c in kb]]
 
 
+st.subheader("Liquidity model and sampling")
 if cal and cal.get("buckets"):
-    st.markdown(f"**k by pool age, primary ({cal.get('version', 'v2.2')}; merged buckets share one k).** "
-                + (cal.get("method", "") or ""))
-    st.dataframe(_k_table(cal), width="stretch")
-    st.caption((h.get("statements") or {}).get("k_not_monotone", ""))
-    if (cal.get("sensitivity_v2_2") or {}).get("buckets"):
-        st.markdown("**k as registered in v2.2 (sensitivity `k_v2_2`).** Prereg §13: found before any backtest that "
-                    "most young-bucket pools in this sample were already drained (reserve < $100 with 24 h volume "
-                    "from before the drain) and that each bucket was sampled only at its youngest edge; v2.3 uses "
-                    "live pools spread across each bucket. Both are reported.")
-        st.dataframe(_k_table(cal["sensitivity_v2_2"]), width="stretch")
-        wf = data.get("waterfall")
-        if wf is not None and len(wf) and "variant" in wf and (wf.variant == "k_v2_2").any():
-            lv = wf[(wf.kind == "level") & (wf.step == 3) & wf.variant.isin(["primary", "k_v2_2"])]
-            if "size_usd" in lv and h.get("headline_size_usd"):
-                lv = lv[lv.size_usd == h["headline_size_usd"]]
-            if len(lv) and "estimate" in lv:
-                st.markdown("Mean return per trade after all three corrections (pre-registered), primary k vs "
-                            "v2.2 k (inherits the last-print artefact):")
-                st.dataframe(lv.pivot_table(index="rule", columns="variant", values="estimate", aggfunc="first")
-                             .map(lambda x: f"{x:+.1%}"), width="stretch")
+    with st.expander("Reserve factor k by pool age"):
+        st.markdown(f"**k by pool age, primary ({cal.get('version', 'v2.2')}; merged buckets share one k).** "
+                    + (cal.get("method", "") or ""))
+        st.dataframe(_k_table(cal), width="stretch")
+        st.caption((h.get("statements") or {}).get("k_not_monotone", ""))
+        if (cal.get("sensitivity_v2_2") or {}).get("buckets"):
+            st.markdown("**k as registered in v2.2 (sensitivity `k_v2_2`).** Prereg §13: found before any backtest that "
+                        "most young-bucket pools in this sample were already drained (reserve < $100 with 24 h volume "
+                        "from before the drain) and that each bucket was sampled only at its youngest edge; v2.3 uses "
+                        "live pools spread across each bucket. Both are reported.")
+            st.dataframe(_k_table(cal["sensitivity_v2_2"]), width="stretch")
+            wf = data.get("waterfall")
+            if wf is not None and len(wf) and "variant" in wf and (wf.variant == "k_v2_2").any():
+                lv = wf[(wf.kind == "level") & (wf.step == 3) & wf.variant.isin(["primary", "k_v2_2"])]
+                if "size_usd" in lv and h.get("headline_size_usd"):
+                    lv = lv[lv.size_usd == h["headline_size_usd"]]
+                if len(lv) and "estimate" in lv:
+                    st.markdown("Mean return per trade after all three corrections (pre-registered), primary k vs "
+                                "v2.2 k (inherits the last-print artefact):")
+                    st.dataframe(lv.pivot_table(index="rule", columns="variant", values="estimate", aggfunc="first")
+                                 .map(lambda x: f"{x:+.1%}"), width="stretch")
 wf_all = data.get("waterfall")
 if wf_all is not None and len(wf_all) and h.get("headline_size_usd"):
     SENS = {"primary": "primary (k at median)", "k_q25": "k at 25th percentile", "k_q75": "k at 75th percentile",
@@ -106,32 +126,36 @@ if wf_all is not None and len(wf_all) and h.get("headline_size_usd"):
     sv = wf_all[(wf_all.kind == "level") & (wf_all.step == 3) & (wf_all.rule == "R4")
                 & (wf_all.size_usd == h["headline_size_usd"]) & wf_all.variant.isin(list(SENS))]
     if len(sv):
-        st.markdown("**Sensitivity runs, pre-registered mean after all three corrections (R4, $500).** Every row "
-                    "inherits the last-print artefact; read them as a check on the model, not as returns. (The flat "
-                    "0.25% fee rerun is withdrawn: identical by construction, D3.)")
-        st.dataframe(pd.DataFrame({"run": sv.variant.map(SENS),
-                                   "mean [95% CI]": [f"{r.estimate:+,.1%}  [{r.ci_low:+,.1%}, {r.ci_high:+,.1%}]"
-                                                     for r in sv.itertuples()]}), hide_index=True, width="stretch")
+        with st.expander("Sensitivity runs (pre-registered mean)"):
+            st.markdown("**Sensitivity runs, pre-registered mean after all three corrections (R4, $500).** Every row "
+                        "inherits the last-print artefact; read them as a check on the model, not as returns. (The flat "
+                        "0.25% fee rerun is withdrawn: identical by construction, D3.)")
+            st.dataframe(pd.DataFrame({"run": sv.variant.map(SENS),
+                                       "mean [95% CI]": [f"{r.estimate:+,.1%}  [{r.ci_low:+,.1%}, {r.ci_high:+,.1%}]"
+                                                         for r in sv.itertuples()]}), hide_index=True, width="stretch")
 fl = data.get("fourth_lie") or {}
 if fl.get("k_sensitivity_hit_median"):
-    st.markdown("**How much does k matter?** " + (h.get("statements") or {}).get("k_sensitivity", "") +
-                " For the share of winning trades and the median it barely matters (R4, $500):")
-    ks = pd.DataFrame(fl["k_sensitivity_hit_median"]).T
-    ks.index = [i.replace("hit_", "share winning · ").replace("median_", "median · ").replace("_net_1h",
-                ", after all three corrections").replace("_gross_on_time", ", gross on time") for i in ks.index]
-    st.dataframe(ks.map(lambda x: f"{x:+.1%}"), width="stretch")
+    with st.expander("How much does k matter?"):
+        st.markdown((h.get("statements") or {}).get("k_sensitivity", "") +
+                    " For the share of winning trades and the median it barely matters (R4, $500):")
+        ks = pd.DataFrame(fl["k_sensitivity_hit_median"]).T
+        ks.index = [i.replace("hit_", "share winning · ").replace("median_", "median · ").replace("_net_1h",
+                    ", after all three corrections").replace("_gross_on_time", ", gross on time") for i in ks.index]
+        st.dataframe(ks.map(lambda x: f"{x:+.1%}"), width="stretch")
 samp = data.get("sampling_summary")
 if samp:
-    st.markdown(f"**Sampling:** {samp.get('windows_drawn')} one-minute windows in {len(samp.get('stages', []))} "
-                f"stages; stopped because {samp.get('stopped')}; {samp.get('truncated_windows')} windows hit the "
-                "600-trade read limit (inclusion is approximate there).")
-    st.dataframe(pd.DataFrame(samp.get("stages", [])).drop(columns=["eligible_by_stratum", "finished_at"],
-                                                              errors="ignore"), hide_index=True, width="stretch")
+    with st.expander("Sampling stages"):
+        st.markdown(f"**Sampling:** {samp.get('windows_drawn')} one-minute windows in {len(samp.get('stages', []))} "
+                    f"stages; stopped because {samp.get('stopped')}; {samp.get('truncated_windows')} windows hit the "
+                    "600-trade read limit (inclusion is approximate there).")
+        st.dataframe(pd.DataFrame(samp.get("stages", [])).drop(columns=["eligible_by_stratum", "finished_at"],
+                                                                  errors="ignore"), hide_index=True, width="stretch")
 with st.expander("All disclosure statements (headline.json)"):
     for s in (h.get("statements") or {}).values():
         st.markdown(f"- {s}")
 
-st.markdown("""
+st.subheader("Limitations and data sources")
+_sections("""
 **Limitations.** Reserve is a proxy, not observed liquidity, and understates rug losses. CLMM/DLMM pools are
 treated as constant-product. Hourly bars hide intrabar moves; MEV is not modelled. Coverage is whatever
 CoinGecko indexes. Results describe one launch quarter and these rules only. Pool fees were not reported by the API (flat 0.25%

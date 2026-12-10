@@ -189,3 +189,23 @@ def test_win_rate_table_replaces_mean_haircut(run):
     assert r.all_after_corrections == pytest.approx(cell.estimate)
     hl = json.loads((res / "headline.json").read_text())
     assert "flat 0.25% plus a $0.05 network fee" in hl["statements"]["fees"]
+
+
+def test_posthoc_run_writes_only_posthoc_files(run, tmp_path):
+    """Synthetic dry run of the one post-hoc run (D3): same trades, both bracket ends, pre-registered files untouched."""
+    import shutil
+
+    from graveyard.posthoc import OUT, build_posthoc
+    res = tmp_path / "results"
+    shutil.copytree(run["results"], res)
+    before = {f.name: f.read_bytes() for f in res.iterdir()}
+    out = build_posthoc(run["universe"], run["load"], run["calibration"], res, n_boot=50)
+    after = {f.name for f in res.iterdir()}
+    assert after - set(before) == set(OUT)
+    assert all((res / n).read_bytes() == b for n, b in before.items())     # nothing pre-registered rewritten
+    assert out["same_trades_as_preregistered"]
+    lo, hi = out["rows"]
+    k = "share winning, all pools, after all three corrections"
+    assert lo["bracket_end"] == "low" and hi["bracket_end"] == "high" and lo[k] <= hi[k]
+    w = pd.read_parquet(res / "waterfall_posthoc.parquet")
+    assert set(w.variant) == {"posthoc_low", "posthoc_high"}

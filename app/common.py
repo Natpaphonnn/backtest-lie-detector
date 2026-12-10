@@ -122,14 +122,37 @@ def view_label(view: str) -> str:
 
 
 def posthoc_panel(data: dict) -> None:
-    """Post-hoc tradable-print exit (prereg D3), only if it was run; always badged, never replaces a number."""
+    """Post-hoc tradable-print exit (prereg D3), only if it was run: pre-registered column first with its badge,
+    post-hoc bracket beside it with a differently coloured badge, never in its place."""
     ph = data.get("headline_posthoc")
     if not ph:
         return
     st.subheader("Post-hoc: tradable-print exit")
     st.markdown(":orange-badge[post-hoc, 10 Dec] " + ph.get("wording", ""))
-    rows = ph.get("rows") or []
-    if rows:
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-    if ph.get("note"):
-        st.caption(ph["note"])
+    g = data.get("grid")
+    size = float((data.get("headline") or {}).get("headline_size_usd", 500.0))
+
+    def pre(universe, costs, lag, metric):
+        if g is None:
+            return float("nan")
+        c = g[(g.rule == "R4") & (g.size_usd == size) & (g.k_q == "q50") & (g["drop"] == "0")
+              & (g.universe == universe) & (g.costs == costs) & (g.lag_bars == lag) & (g.metric == metric)]
+        return float(c.estimate.iloc[0]) if len(c) else float("nan")
+
+    spec = [("share winning, alive today, gross on time", ("survivors", False, 0, "hit"), pct_plain),
+            ("share winning, all pools, gross on time", ("all", False, 0, "hit"), pct_plain),
+            ("share winning, all pools, after all three corrections", ("all", True, 1, "hit"), pct_plain),
+            ("median, all pools, after all three corrections", ("all", True, 1, "median"), pct),
+            ("mean, alive today, gross on time", ("survivors", False, 0, "mean"), pct),
+            ("mean, all pools, after all three corrections", ("all", True, 1, "mean"), pct)]
+    rows = {r["bracket_end"]: r for r in ph.get("rows", [])}
+    lo, hi = rows.get("low", {}), rows.get("high", {})
+    st.dataframe(pd.DataFrame({
+        "R4, $%s" % f"{size:,.0f}": [s_[0] for s_ in spec],
+        "pre-registered": [f(pre(*a)) for _, a, f in spec],
+        "post-hoc, stranded = total loss": [f(lo.get(k, float("nan"))) for k, _, f in spec],
+        "post-hoc, stranded sold at last tradable close": [f(hi.get(k, float("nan"))) for k, _, f in spec]}),
+        hide_index=True, width="stretch")
+    sh = ph.get("stranded_share") or {}
+    st.caption(f":blue-badge[pre-registered] column unchanged. Post-hoc: {ph.get('scope', '')}; stranded "
+               f"{pct_plain(sh.get('1', sh.get(1)))} of positions (1 h late). " + ph.get("note", ""))

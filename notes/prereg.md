@@ -178,6 +178,25 @@ added one rule: an exit only counts on a candle where at least the trade size wa
 correction, not part of the pre-registration." No second version and no tuning. If its mean is still implausible,
 that is reported, and the reserve proxy is named as the remaining cause.
 
+**D3 addendum, 10 Dec 2026, before the post-hoc run (written before `posthoc-v1` is tagged and before any post-hoc
+number exists).**
+- *Correction to "Observed" 1.* The on-chain check (`data/results/artefact_check.json`) shows the exhibit print at
+  about 10 million × the previous close, not 10,000×: $2.60 of trading (two swaps of about $1.30) at $1,639.54 after
+  a close of $0.000163, 15 h after the sell-off. All three checked prints are confirmed on Solana mainnet. None is
+  flagged anomalous by the API.
+- *Scope of the one post-hoc run.* Only the headline configuration: R4 at $500, k q50, both lags. It runs on exactly
+  the pre-registered paired, executable trades, with the same cohort, alive rule and cluster bootstrap (2,000
+  resamples).
+- *Implementation readings of the rule (`graveyard/posthoc.py`).*
+  - "Candles after the entry fill" means the entry candle, whose close comes after the fill at its open, and every
+    later candle. These are the same candles the pre-registered engine scans for TP/SL. Exit fills are on candles
+    after the entry candle.
+  - If a stranded position has no tradable candle after the entry fill at all, there is no price to sell at, so
+    the high end equals the low end (−100%).
+- *Reporting.* Both ends of the bracket are reported for share winning, median and mean, beside the pre-registered
+  values. If the high-end mean after all three corrections is still above +1,000%, the panel names the reserve
+  proxy as the remaining cause. That threshold only selects the wording; it changes no number.
+
 ---
 
 ## 10. Amendment v2 — 9 Dec 2026 ("Backtest Lie Detector")

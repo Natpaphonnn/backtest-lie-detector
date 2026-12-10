@@ -45,4 +45,4 @@ def run_fake_pipeline(tmp: Path, n_boot: int = 100, quick: bool = False, cal_ove
                         sampling={"unresolved_pools": 3, "windows_drawn": 200, "stopped": "N >= 100",
                                   "truncated_windows": 1, "usdc_usdt_quoted_pools": 0, "snapshot_S": "x"})
     return {"session": sess, "fetcher": f, "universe": uni, "log": ulog.frame(), "calibration": cal,
-            "results": res, "meta": meta, "calls_before_backtest": calls_before_backtest}
+            "results": res, "meta": meta, "calls_before_backtest": calls_before_backtest, "load": load}

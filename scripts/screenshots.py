@@ -25,13 +25,39 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-SHOTS = (  # (file name, url path of the st.navigation page)
+SHOTS = (  # (file name, url path of the st.navigation page); FABLE R8: hero, checker, exhibit, graveyard
     ("01_lie_detector", ""),
-    ("02_survivorship", "survivorship"),
+    ("02_check_backtest", "check"),
     ("03_trade_explorer", "trades"),
     ("04_graveyard", "universe"),
 )
-ALL_PAGES = SHOTS + (("05_wallet", "wallet"), ("06_method", "method"))
+ALL_PAGES = SHOTS + (("05_survivorship", "survivorship"), ("06_wallet", "wallet"), ("07_method", "method"))
+
+
+def _prepare(page, name: str, full_page: bool) -> None:
+    """Per-shot set-up: the checker with the exhibit row selected; the trade explorer at its exhibit."""
+    if full_page:
+        return
+    if name == "02_check_backtest":
+        page.get_by_text("Demo: 10 pools", exact=False).first.scroll_into_view_if_needed()
+        page.mouse.move(700, 500)
+        page.mouse.wheel(0, 300)
+        page.wait_for_timeout(800)
+        grid = page.locator('[data-testid="stDataFrame"]').first  # the demo table (the legend's is inside an expander)
+        box = grid.bounding_box()
+        x, y = box["x"] + 16, box["y"] + 35 + 15  # row 1's selection box (header ~35 px, row ~31 px)
+        page.mouse.move(x, y)
+        page.wait_for_timeout(300)
+        page.mouse.click(x, y)
+        page.wait_for_timeout(1_500)
+        page.get_by_text("Demo: 10 pools", exact=False).first.scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+    elif name == "03_trade_explorer":
+        head = page.get_by_text("Exhibit: an impossible trade", exact=False).first
+        head.evaluate("e => e.scrollIntoView({block: 'start'})")  # the page, not the blotter grid, scrolls
+        page.evaluate("""() => { const m = document.querySelector('[data-testid="stMain"]');
+                                 if (m) m.scrollBy(0, -70); }""")
+        page.wait_for_timeout(800)
 READY_TEXT = "Data by CoinGecko API"
 
 
@@ -80,6 +106,7 @@ def capture(base_url: str, out: Path, width: int = 1440, height: int = 1000, sho
                 for _ in range(12 * 30):
                     hero.evaluate("heroStep(1/30)")
                 page.wait_for_timeout(300)
+            _prepare(page, name, full_page)
             if full_page:  # Streamlit scrolls inside its main container: grow the viewport to the content height
                 h = page.evaluate("""() => Math.max(...[...document.querySelectorAll(
                     '[data-testid="stMain"], [data-testid="stAppViewContainer"], section.main, body')]

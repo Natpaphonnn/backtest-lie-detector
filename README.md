@@ -21,8 +21,8 @@ dates are git's own; the private repo's push history is the only outside record.
 
 | | |
 |---|---|
-| ![Lie detector: share of winning trades](docs/screenshots/01_lie_detector.png) | ![Survivors vs everyone](docs/screenshots/02_survivorship.png) |
-| ![Trade explorer: fill math](docs/screenshots/03_trade_explorer.png) | ![The graveyard](docs/screenshots/04_graveyard.png) |
+| ![Lie detector: share of winning trades after all three corrections](docs/screenshots/01_lie_detector.png) | ![Check your backtest: the demo with the exhibit row selected](docs/screenshots/02_check_backtest.png) |
+| ![Trade explorer: the exhibit trade and its fill arithmetic](docs/screenshots/03_trade_explorer.png) | ![The graveyard: the whole cohort, alive or dead](docs/screenshots/04_graveyard.png) |
 
 ## What it shows
 
@@ -125,19 +125,34 @@ is read only from the environment (`COINGECKO_API_KEY`) or Streamlit secrets. To
 
 ## Setup
 
-Python 3.12.
+Python 3.12 (`.python-version`). Tested on Python 3.12, macOS locally and Linux on Streamlit Community Cloud.
 
 ```bash
 git clone https://github.com/Natpaphonnn/backtest-lie-detector.git && cd backtest-lie-detector
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 cp .env.example .env          # then put your CoinGecko Analyst key after COINGECKO_API_KEY=
 pytest -q                     # all tests run offline, on synthetic data and the committed results
 streamlit run streamlit_app.py
 ```
 
-The app reads only the committed aggregates in `data/results/` and runs without a key; the key is needed only
-for live candles in the trade explorer and the wallet check. To rebuild everything from the API:
+`pytest -q` prints `155 passed, 1 deselected`. The deselected test is the release check (`pytest -m release`); it
+fails until the live-app, demo, repo and X-post links are filled in.
+
+**Check the headline in a second, without a key.** The study itself cannot be re-run from the repo (raw candles
+are not redistributed, and a rebuild needs an Analyst key and about 120,000 calls), but the three headline rates can
+be recounted from the committed per-trade file:
+
+```
+$ python scripts/verify_headline.py
+Pools alive today, before costs                              39 of   116 =  33.6%   matches fourth_lie.json (33.6%)
+All pools, before costs                                     965 of 9,494 =  10.2%   matches fourth_lie.json (10.2%)
+All pools, after fees, price impact and a 1-hour delay      341 of 9,494 =   3.6%   matches fourth_lie.json (3.6%)
+OK: all three reproduce exactly.
+```
+
+The app reads only the committed aggregates in `data/results/` and runs without a key; the key is needed only for the
+live tools (Check your backtest, live candles in the trade explorer, the wallet check). To rebuild from the API:
 
 ```bash
 python scripts/staged_pull.py      # cohort, labels, calibration (resumable; ≤ 200 RPM)

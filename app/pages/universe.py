@@ -28,8 +28,8 @@ if require(data, "universe_public"):
         with st.expander("Why this matters"):
             st.markdown(f"95% CI for the dead-pool share: {pct_plain(mf['dead']['ci_low'])}–"
                         f"{pct_plain(mf['dead']['ci_high'])}, resampling sampling windows. Megafilter is a discovery "
-                        "tool for live pools; CoinGecko's trades and OHLCV endpoints still hold the dead pools' "
-                        "history, which is what makes this analysis possible.")
+                        "tool for live pools; CoinGecko's trades and OHLCV endpoints still serve the dead pools, which "
+                        "is what makes this analysis possible.")
             if h.get("naive_universe_share") is not None:
                 st.markdown(f"Counting every pool, dead and alive, the same pull returns "
                             f"{mf['dead']['k'] + mf['alive']['k']:,} of {mf['dead']['n'] + mf['alive']['n']:,} "

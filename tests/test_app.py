@@ -175,3 +175,5 @@ def test_readme_top_and_claims():
         assert bad not in r, bad
     assert "Rules were git-tagged on\n9 Dec 2026" in r or "Rules were git-tagged on 9 Dec 2026" in r
     assert r.index("**Check your backtest**") < r.index("**Share of trades that made money**")
+    assert "## Reproducibility" in r and "scripts/build_public_tree.sh" in r                # B4 row 2
+    assert (Path(__file__).resolve().parent.parent / "scripts" / "build_public_tree.sh").exists()

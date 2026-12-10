@@ -183,6 +183,33 @@ Raw candles stay in the git-ignored cache (`data/cache/`); only derived aggregat
 - Hourly candles hide intrabar moves; MEV is not modelled. CIs are conditional on one launch quarter.
 - Paper results on a historical cohort. Not financial advice.
 
+## Reproducibility
+
+- **Pre-registration tags.** `prereg-v1` (f0401c6), `prereg-v2` (4ffdc84), `prereg-v2.1` (44b9b96), `prereg-v2.2`
+  (fc22416) and `prereg-v2.3` (78b1a82) mark the decisions in `notes/prereg.md`. The one pre-registered backtest
+  ran at commit 7972fd9 (`data/results/run_meta.json`). `git log --date=iso` shows that every tag precedes it.
+- **Rebuild.** `scripts/run_backtests.py` reads the CoinGecko cache built by `scripts/staged_pull.py` (needs an
+  Analyst key; raw candles are never committed). It refuses to run unless HEAD contains the newest prereg tag. The
+  post-hoc rule is tagged `posthoc-v1` (3690e8f) and was run once with `scripts/run_posthoc.py`, which refuses a second
+  run. The post-hoc D4 diagnostics are tagged `posthoc-d4` (9f1ff35); `scripts/posthoc_d4.py` reads the cache only.
+- **One history rewrite before publication (10 Dec 2026).** The development repository is private. Before
+  publishing it here, one file was removed from one commit:
+  - **What:** `data/results/trades_public.parquet` as committed in the first-results commit (private hash 442d8e7,
+    here 2689742). It was a 12.4 MB per-trade table for every rule and size, above the project's own 5 MB limit for
+    committed files.
+  - **What stayed:** the next commit (bd58585) adds the 2 MB headline-only version, as it did in the private
+    repository. Every other file in every commit is unchanged. The aggregate results from that run (`grid`,
+    `waterfall`, `headline.json`, …) are untouched.
+  - **Effect on hashes:** commits up to and including 7972fd9 keep their hashes, so all prereg tags and the run
+    commit are the originals. Commits from 442d8e7 on have new hashes; `posthoc-v1` and `posthoc-d4` point at the
+    rewritten commits (identical trees) and keep their original tag dates.
+  - **Old hash → new hash:** 442d8e7 → 2689742, 34325e0 → bd58585, 6bc3126 → 3690e8f (`posthoc-v1`),
+    63fbc1b → c56f407, 9d31772 → 9f1ff35 (`posthoc-d4`). `notes/prereg.md`, `data/results/headline.json` and
+    `data/results/headline_posthoc.json` cite the private hashes.
+- **Internal working notes** (status log, deploy and cut-over checklists, submission form, post drafts and demo
+  script) are removed from the published tree. They remain in the older commits of this history. The rewrite and the
+  removal are done by `scripts/build_public_tree.sh`, which checks the hash mapping above before it commits.
+
 ## Built from 1 Dec 2026
 
 All code in this repository was written during the hackathon (first commit 9 Dec 2026; the hackathon opened

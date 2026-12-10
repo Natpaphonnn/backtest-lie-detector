@@ -79,3 +79,36 @@ def test_posthoc_d4_consistent():
     assert f"{d4['never_entered_pools']:,} cohort pools had no trade after the entry time" in \
         (root / "app" / "pages" / "method.py").read_text().replace("\n", " ")
     assert "D4" in (root / "notes" / "prereg.md").read_text()
+
+
+def test_results_cache_invalidates_when_files_change(tmp_path, monkeypatch):
+    """A deploy that changes data/results but not the loader code must not keep serving the old cached results
+    (10 Dec: posthoc_d4.json was missing live until a reboot). Uses st.cache_data for real, without clearing it."""
+    import json
+    import os
+
+    from app.common import load_results, results_fingerprint
+    from app.hero import HERO_FILE, load_hero
+
+    import app.common as common
+
+    reads = []
+    monkeypatch.setattr(common.json, "loads", lambda s, _f=json.loads: reads.append(1) or _f(s))
+    monkeypatch.setattr(config, "RESULTS_DIR", tmp_path)
+    head = tmp_path / "headline.json"
+    head.write_text(json.dumps({"v": 1}))
+    first = load_results()
+    assert first["headline"] == {"v": 1} and first["posthoc_d4"] is None and load_hero() is None
+    n = len(reads)
+    assert load_results()["headline"] == {"v": 1} and len(reads) == n  # unchanged files: served from the cache
+
+    (tmp_path / "posthoc_d4.json").write_text(json.dumps({"rows": []}))  # a new result file appears
+    assert load_results()["posthoc_d4"] == {"rows": []}
+
+    fp = results_fingerprint()
+    head.write_text(json.dumps({"v": 2}))  # same size, rewritten in place
+    os.utime(head, ns=(head.stat().st_atime_ns, head.stat().st_mtime_ns + 1_000_000))
+    assert results_fingerprint() != fp and load_results()["headline"] == {"v": 2}
+
+    (tmp_path / HERO_FILE).write_text(json.dumps({"counts": {}}))
+    assert load_hero() == {"counts": {}}

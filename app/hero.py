@@ -9,17 +9,22 @@ drive it on a virtual clock, for frame-exact recordings.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import streamlit as st
 
-from graveyard import config
 
 HERO_FILE = "hero_trades.json"
 
 
-@st.cache_data(show_spinner=False)
 def load_hero() -> dict | None:
-    p = config.RESULTS_DIR / HERO_FILE
+    from app.common import results_fingerprint
+    return _load_hero(results_fingerprint())
+
+
+@st.cache_data(show_spinner=False)
+def _load_hero(fingerprint: tuple) -> dict | None:  # keyed on the result files; see app.common.results_fingerprint
+    p = Path(fingerprint[0]) / HERO_FILE
     return json.loads(p.read_text()) if p.exists() else None
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -203,18 +204,34 @@ NAIVE_LABELS = {"alive": "alive today (D1)", "in_megafilter": "returned by megaf
                 "alive_t90": "alive 90 days after launch", None: "none (fallback headline)"}
 
 
-@st.cache_data(show_spinner=False)
+def results_fingerprint(directory: Path | None = None) -> tuple:
+    """Cache key for everything read from data/results: the folder plus each file's name, size and mtime (ns).
+    A new, removed or rewritten result file changes the key, so a deploy that only changes data still reloads it
+    (st.cache_data otherwise keys on the loader's source code alone and would keep serving the old results)."""
+    d = Path(directory or config.RESULTS_DIR)
+    if not d.is_dir():
+        return (str(d),)
+    files = sorted((f for f in d.iterdir() if f.is_file()), key=lambda f: f.name)
+    return (str(d), *((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in files))
+
+
 def load_results() -> dict:
     """Public, committed aggregates only (data/results). No prices or candles are stored there."""
-    r = config.RESULTS_DIR
+    return _load_results(results_fingerprint(), (PARQUETS, JSONS, CSVS))
+
+
+@st.cache_data(show_spinner=False)
+def _load_results(fingerprint: tuple, names: tuple) -> dict:  # args are the cache key; see results_fingerprint
+    r = Path(fingerprint[0])
+    parquets, jsons, csvs = names
     out: dict = {}
-    for name in PARQUETS:
+    for name in parquets:
         p = r / f"{name}.parquet"
         out[name] = pd.read_parquet(p) if p.exists() else None
-    for name in JSONS:
+    for name in jsons:
         p = r / f"{name}.json"
         out[name] = json.loads(p.read_text()) if p.exists() else None
-    for name in CSVS:
+    for name in csvs:
         p = r / f"{name}.csv"
         out[name] = pd.read_csv(p) if p.exists() else None
     return out

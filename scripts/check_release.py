@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_FILES = ("README.md", "notes/DEMO_SCRIPT.md", "notes/X_POST.md")
+DEFAULT_FILES = ("README.md", "notes/DEMO_SCRIPT.md", "notes/X_POST.md", "notes/SUBMIT_FORM.md")
 PATTERNS = {
     "placeholder": re.compile(r"\{\{[^{}]*\}\}"),
     "template number": re.compile(r"(?<![A-Za-z0-9_])[A-Z]%"),   # X%, Y%, N% ...

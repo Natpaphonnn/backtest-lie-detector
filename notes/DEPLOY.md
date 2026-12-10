@@ -1,50 +1,80 @@
-# Deploy on Streamlit Community Cloud (for Nat, 15 Dec 2026)
+# Deploy on Streamlit Community Cloud: private today, public on 15 Dec
 
-The app reads only the committed aggregates in `data/results/`. The API key is used only for live candles in the
-trade explorer (max 10 calls per browser session) and the wallet check (≤ 25 pools per lookup). Without a key the
-app shows "Live data is off … static results only" and everything else works.
+Checked against the Streamlit docs on 10 Dec 2026:
+- https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy
+- https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/secrets-management
+- https://docs.streamlit.io/deploy/streamlit-community-cloud/share-your-app
+- https://docs.streamlit.io/deploy/streamlit-community-cloud/status
 
-Button labels below are as I understand the Community Cloud UI in Dec 2026; if a label differs, the step order is
-the same.
+## What the docs say
+- **Private repos work.** Streamlit "require[s] the additional `repo` OAuth scope from GitHub to work with your
+  private repos". It reads the repo with a read-only deploy key. You need admin rights on the repo.
+- **The app is private by default.** "Your app will inherit permissions from your GitHub repo … if your repo is
+  private your app will be private." By default only developers in the workspace can see it.
+- **Invited viewers.**
+  - Invite: **Share** (top right of the app) → enter an email → **Invite**, or **App settings → Sharing**.
+  - Sign-in: a viewer with a Google account signs in with Google; anyone else gets a single-use link by email.
+- **One private app at a time.** "You are only allowed one private app at a time." To deploy a second app from a
+  private repo, the first must be made public or deleted.
+- **Secrets.**
+  - At deploy time: **Advanced settings → Secrets**, paste TOML, then **Save**.
+  - After deploy: change them in the app's settings.
+- **Python.** The default is 3.12 (the version the tests ran on). It can be set in **Advanced settings**.
+- **Going public is a separate step.** Making the repo public is not documented as changing the app. To make an
+  app public: **Share → Make this app public**, or **App settings → Sharing → "This app is public and searchable"**.
 
-## 0. Before deploying (in the repo)
-1. Real results are committed: `data/results/` has `waterfall.parquet`, `grid.parquet`, `headline.json`, … from
-   `scripts/run_backtests.py` (run only after your go).
-2. `.venv/bin/python -m pytest -q` passes, and `.venv/bin/python -m pytest -m release` passes (no `{{…}}`
-   placeholders, no template numbers, all 4 screenshots exist in `docs/screenshots/`).
-3. `bash scripts/prepush_check.sh` says OK, then push.
-4. GitHub → repo → Settings → General → Danger Zone → **Change repository visibility** → Public (15 Dec, after
-   the final check). Deploying from the private repo also works if you allowed private-repo access when linking
-   GitHub to Streamlit; public is simpler.
+The app reads only the committed aggregates in `data/results/`. Every page works without a key; this was checked
+on 10 Dec. The key is used only for live candles in the trade explorer (at most 10 calls per browser session) and
+for the wallet check.
 
-## 1. Create the app
-1. Open https://share.streamlit.io and **Continue with GitHub** (the account that owns the repo).
-2. Top right: **Create app** → **Deploy a public app from GitHub** ("Yup, I have an app").
-3. Fill in:
-   - Repository: `<your-github-user>/CoinGecko-LongTail`
+## A. Today: private app from the private repo `Natpaphonnn/graveyard-backtester`
+1. Open https://share.streamlit.io and sign in with GitHub as **Natpaphonnn**.
+2. If GitHub asks Streamlit for access to private repositories, approve it. Streamlit needs the `repo` scope for
+   private repos. If `graveyard-backtester` does not appear in the repository list later, this access is missing.
+3. Click **Create app**, then choose to deploy from GitHub.
+4. Fill in the form:
+   - Repository: `Natpaphonnn/graveyard-backtester`
    - Branch: `main`
    - Main file path: `streamlit_app.py`
-   - App URL: e.g. `backtest-lie-detector` (becomes `https://backtest-lie-detector.streamlit.app`)
-4. Click **Advanced settings**:
-   - Python version: **3.12**
-   - Secrets: paste exactly one line, with your key between the quotes:
+   - App URL: leave it blank for now (see C.1).
+5. Open **Advanced settings**:
+   - Python version: **3.12**.
+   - Secrets: paste this one line, with your key between the quotes. Paste it yourself; it must not go anywhere
+     else.
      ```toml
      COINGECKO_API_KEY = "paste-key-here"
      ```
-   - **Save**.
-5. Click **Deploy**. The first build installs `requirements.txt` (pinned) and takes a few minutes.
+   - Click **Save**.
+6. Click **Deploy**. The first build installs the pinned `requirements.txt` and takes a few minutes.
+7. Check the app (2 minutes):
+   - **Lie detector:** three win-rate bars (33.6 / 10.2 / 3.6%), three tiles, and "Data by CoinGecko API" at the
+     bottom.
+   - **Trade explorer:** the exhibit trade is pinned. **Load hourly candles for this trade (live)** draws a chart,
+     which proves the key works.
+   - **Check a wallet:** a public Solana address returns a table of pools.
+8. To let someone see it before 15 Dec, use **Share** → their email → **Invite**. Otherwise only you can open it.
+9. Send me the app URL. Screenshots: a headless browser cannot sign in to a private app, so the 4 README screenshots
+   were captured on 10 Dec from a local run of the same code and data (`scripts/screenshots.py`). Once the app is
+   public they can be re-captured with `--url`.
 
-## 2. Check the live app (2 minutes)
-- First page: title, tagline, waterfall with switches, bottom caption **"Data by CoinGecko API"**, and the
-  prereg-v1 … v2.2 hashes. Every page ends with the attribution line.
-- Trade explorer: pick a trade → **Load hourly candles for this trade (live)** draws a chart (uses the key).
-- Check a wallet: paste a Solana address → table of pools with Solscan links.
-- Optional fallback test: app **⋮ → Settings → Secrets**, delete the line, save → the wallet page shows "Live data is
-  off … static results only". Put the line back.
+## B. 15 Dec: publish
+Order matters, because only one private app may exist at a time.
+1. Final checks in the clean folder `../graveyard-backtester-public`. Fill the URL slots, then run
+   `scripts/fill_results.py --write`, `scripts/check_release.py` (must print OK) and `bash scripts/prepush_check.sh`.
+2. On GitHub, create a **new public** repo (for example `Natpaphonnn/backtest-lie-detector`). Leave it empty: no
+   README and no licence. Push the clean folder to it.
+3. Deploy the public app from the new public repo, exactly as in A.3–A.6: same main file, Python 3.12, paste the
+   key again in Secrets. An app from a public repo is public.
+4. In the new app, check **Share** → it should say public. If not, choose **Make this app public**.
+5. Delete the private app (app menu → **Delete**) so the judges' link and the code match. If you want to keep it
+   instead, make it public via **Share → Make this app public**. Either way, the private dev repo stays private.
+6. Put the public app URL into the README, the X post and the submit form (notes/SUBMIT_FORM.md). Then run
+   `scripts/fill_results.py --write` and `scripts/check_release.py` again, commit and push.
+7. Open the app once in a private browser window, signed out, to confirm a stranger can see it.
 
-## 3. After deploy
-- Put the app URL in README.md (`{{LIVE_APP_URL}}`) and in notes/X_POST.md, then rerun the screenshots against it:
-  `.venv/bin/python scripts/screenshots.py --url https://<app>.streamlit.app` → `docs/screenshots/*.png`.
-- Record the demo against the deployed app, not localhost (notes/DEMO_SCRIPT.md).
-- Key rotation: app **⋮ → Settings → Secrets**. Never paste the key anywhere else.
-- If the app sleeps after inactivity, open it once before judging starts (22 Dec).
+## C. Notes
+1. **App URL.** If you pick a subdomain for the private app today, the public app on 15 Dec cannot use it while
+   the private app exists. The docs do not say whether a deleted app's subdomain is freed. So leave it blank today
+   and choose the final subdomain in B.3 (for example `backtest-lie-detector`).
+2. **Key rotation.** Change the key in **App settings → Secrets**. Never paste the key anywhere else.
+3. **Sleeping apps.** The pages I read do not say how sleeping works. Open the app before judging starts (22 Dec).

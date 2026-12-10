@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from graveyard import config  # noqa: E402
 
-FILES = ("README.md", "notes/DEMO_SCRIPT.md", "notes/X_POST.md")
+FILES = ("README.md", "notes/DEMO_SCRIPT.md", "notes/X_POST.md", "notes/SUBMIT_FORM.md")
 SLOT = re.compile(r"\{\{(RESULT_[A-Z0-9_]+)\}\}")
 _W = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
       "seventeen eighteen nineteen").split()

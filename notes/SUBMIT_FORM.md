@@ -84,3 +84,17 @@ The subject is Solana DEX launch pools (PumpSwap, Raydium, Meteora, Orca), found
 - [ ] No keys in the repo or its history (`scripts/prepush_check.sh`; history scan 10 Dec: 0 hits)
 - [ ] X post tagging @coingecko_api and @superteam (notes/X_POST.md; required by the listing checklist; post it
   with the 1080×1080 video and paste its link above)
+
+## REAL FORM FIELDS (seen signed in, 11 Dec 05:35 TH) — fill in this order
+Modal title: "Long Tail Track Submission". Each track is submitted separately (Analytics needs its own form).
+1. Link to Your Submission* ("most useful link", must be public) → LIVE APP URL (public app)
+2. Tweet Link (optional, but use it) → X post URL
+3. Public GitHub repository* → public repo URL
+4. Demo video, up to 3 minutes (YouTube, Loom or X), viewable by anyone with the link* → clip URL
+5. Project name and one-line pitch* → "Backtest Lie Detector — Not another backtester. A lie detector for the one you have." (+ FABLE D1 two-sentence description if the box allows)
+6. What role does Coingecko API play in your project?* → FABLE D2 "How the CoinGecko API is used"
+7. How does your project use Solana?* → FABLE D2 "How Solana is used"
+8. Team members' X handles* → @natpaphon_nat
+9. Any feedback on building with Coingecko API? (optional) → short constructive notes (e.g. pool_fee_percentage null for all 22,612 pools; megafilter is live-pool discovery, trades/range + OHLCV still serve dead pools; Analyst rate limits fine)
+10. Anything Else? (optional) → FABLE D2 "What's built" (condensed) + links: Check your backtest page, prereg tags, verify_headline.py, note that the Analytics track has a separate entry. Add the line: "Voice-over is AI-generated (ElevenLabs voice library); script written for this project."
+Checkbox "I confirm…" → Nat ticks himself. Submit → Nat presses himself.

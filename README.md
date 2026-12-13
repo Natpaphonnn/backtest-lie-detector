@@ -17,7 +17,8 @@ The study was pre-registered and run once. Two later checks are labelled post-ho
 9 Dec 2026, hours before the first backtest the same day (tags 03:03–05:15 UTC, first backtest 23:23 UTC). Tag
 dates are git's own; the private repo's push history is the only outside record.
 
-**Live app:** {{LIVE_APP_URL}} · **3-minute demo:** {{DEMO_VIDEO_URL}} · Data by [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=graveyard-backtester&utm_medium=referral)
+**Live app:** {{LIVE_APP_URL}} · **3-minute demo:** {{DEMO_VIDEO_URL}} · Data by [CoinGecko API](https://www.coingecko.com/en/api/?utm_source=graveyard-backtester&utm_medium=referral)\
+Voice-over is AI-generated (ElevenLabs voice library); script written for this project.
 
 | | |
 |---|---|

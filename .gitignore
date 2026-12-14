@@ -26,3 +26,13 @@ notes/AGENT_PROMPT_*.md
 notes/design_screenshots/
 notes/release_assets/
 notes/AUDIT_*.md
+
+# internal working notes (kept in the private development repo)
+notes/STATUS.md
+notes/DEPLOY.md
+notes/SUBMIT_FORM.md
+notes/X_POST.md
+notes/DEMO_SCRIPT.md
+notes/PUBLIC_CUTOVER_STEPS.md
+notes/00_rules_*.md
+notes/FABLE_*
